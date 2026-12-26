@@ -8,6 +8,7 @@ export const Spacing = {
   lg: scaleFont(24),
   xl: scaleFont(32),
   xxl: scaleFont(48),
+  tabBarSpace: scaleFont(83),
 } as const;
 
 export const BorderRadius = {

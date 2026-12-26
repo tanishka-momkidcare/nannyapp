@@ -125,7 +125,7 @@ class LocationTrackingEngine {
 
     if (Platform.OS === 'android' && NativeTracking.startForegroundService) {
       await NativeTracking.startForegroundService(
-        'MomKidCare',
+        'Momkidcare',
         'शिफ्ट ट्रैकिंग चालू है',
       );
     }

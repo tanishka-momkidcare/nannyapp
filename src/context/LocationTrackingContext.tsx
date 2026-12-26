@@ -125,7 +125,7 @@ export function LocationTrackingProvider({children}: {children: React.ReactNode}
 
             // Start foreground service immediately so location is sent even if app is killed
             await NativeModules.NannyLocationModule.startForegroundService(
-              'MomKidCare',
+              'Momkidcare',
               'लोकेशन ट्रैकिंग चालू है',
             );
             if (__DEV__) console.log('[LocationTracking] Foreground service started at init');

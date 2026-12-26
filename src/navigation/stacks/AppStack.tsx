@@ -14,6 +14,7 @@ import {
   ProfileSettingsScreen,
   ProfileScreen,
   EditLocationScreen,
+  BankAccountScreen,
   JobsScreen,
   CourseScreen,
   IDCardScreen,
@@ -36,12 +37,13 @@ function BottomTabs() {
     <TabBarVisibilityProvider>
       <Tab.Navigator
         tabBar={props => <GlassPillTabBar {...props} />}
-        screenOptions={{headerShown: false}}>
+        screenOptions={{headerShown: false, animation: 'fade'}}>
         <Tab.Screen name="Home" component={HomeScreen} />
         <Tab.Screen name="Jobs" component={JobsScreen} />
         <Tab.Screen name="IDCard" component={IDCardScreen} />
         <Tab.Screen name="Course" component={CourseScreen} />
-        <Tab.Screen name="Profile" component={ProfileScreen} />
+        {/* Built up front so the first switch doesn't stutter. */}
+        <Tab.Screen name="Profile" component={ProfileScreen} options={{lazy: false}} />
       </Tab.Navigator>
     </TabBarVisibilityProvider>
   );
@@ -81,6 +83,7 @@ export function AppStack() {
   const {
     hasLocationPermission,
     hasJobLocation,
+    isDevPreview,
     setHasLocationPermission,
     setHasJobLocation,
   } = useAuth();
@@ -89,6 +92,10 @@ export function AppStack() {
 
   // Single upfront check: permissions → API → done
   useEffect(() => {
+    if (__DEV__ && isDevPreview) {
+      setResolving(false);
+      return;
+    }
     let cancelled = false;
 
     (async () => {
@@ -140,9 +147,9 @@ export function AppStack() {
   return (
     <LocationTrackingProvider>
       <Stack.Navigator screenOptions={{headerShown: false}}>
-        {!hasLocationPermission ? (
+        {!(__DEV__ && isDevPreview) && !hasLocationPermission ? (
           <Stack.Screen name="LocationPermission" component={LocationPermissionScreen} />
-        ) : !hasJobLocation ? (
+        ) : !(__DEV__ && isDevPreview) && !hasJobLocation ? (
           <>
             <Stack.Screen name="JobLocationSetup" component={JobLocationSetupScreen} />
             <Stack.Screen
@@ -177,6 +184,11 @@ export function AppStack() {
               name="CreateShift"
               component={CreateShiftScreen}
               options={{animation: 'slide_from_bottom'}}
+            />
+            <Stack.Screen
+              name="BankAccount"
+              component={BankAccountScreen}
+              options={{animation: 'slide_from_right'}}
             />
           </>
         )}

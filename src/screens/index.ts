@@ -1,7 +1,7 @@
 export {WelcomeScreen} from './onboarding';
 export {SignInScreen, SignUpScreen, OTPScreen} from './auth';
 export {HomeScreen, JobLocationSetupScreen, LocationPermissionScreen} from './home';
-export {ProfileSettingsScreen, ProfileScreen, EditLocationScreen} from './profile';
+export {ProfileSettingsScreen, ProfileScreen, EditLocationScreen, BankAccountScreen} from './profile';
 export {JobsScreen} from './jobs';
 export {CourseScreen} from './training';
 export {EarningsScreen} from './earnings';

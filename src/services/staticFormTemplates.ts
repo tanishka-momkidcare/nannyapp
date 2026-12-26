@@ -1,9 +1,8 @@
 /**
  * Static job application form templates.
  *
- * These mirror the exact shape returned by GET /api/v1/vendor/job-applications/form
- * and can be seeded directly to the DB. They are also used as an offline
- * fallback inside JobApplicationSheet when the API is unreachable.
+ * The hours and category forms mirror the job-application API. MBM is
+ * display-only until the backend supports submitting that kind of work.
  *
  * Location question logic:
  *  - Delhi NCR + 10h  → no location question
@@ -89,6 +88,25 @@ const START_TIME_OPTIONS: QuestionOption[] = [
   {id: '1-month', label: '1 महीने में', value: '1-month'},
 ];
 
+function startTimeQuestion(order: number): FormQuestion {
+  return {
+    id: 'start_time',
+    question: {hi: 'आप काम कब से शुरू कर सकती हैं?', en: 'When can you start work?'},
+    type: 'single-select',
+    required: true,
+    order,
+    options: START_TIME_OPTIONS,
+  };
+}
+
+export const MBM_FORM: Pick<FormTemplateResponse, 'subtitle' | 'questions'> = {
+  subtitle: {
+    hi: 'माँ-शिशु मालिश के लिए अभी आवेदन जमा नहीं किया जा सकता।',
+    en: 'Applications for mother and baby massage are not available yet.',
+  },
+  questions: [startTimeQuestion(1)],
+};
+
 function getLocationOptions(
   isNCR: boolean,
   hours: HoursType,
@@ -134,14 +152,7 @@ export function getStaticForm(
       order: 1,
       options: JOB_TYPE_OPTIONS,
     },
-    {
-      id: 'start_time',
-      question: {hi: 'आप काम कब से शुरू कर सकती हैं?', en: 'When can you start work?'},
-      type: 'single-select',
-      required: true,
-      order: 2,
-      options: START_TIME_OPTIONS,
-    },
+    startTimeQuestion(2),
   ];
 
   const locationOpts = getLocationOptions(isNCR, hoursType);
@@ -185,14 +196,7 @@ export function getStaticCategoryForm(
         {id: '24-hours', label: '24 घंटे', value: '24-hours'},
       ],
     },
-    {
-      id: 'start_time',
-      question: {hi: 'आप काम कब से शुरू कर सकती हैं?', en: 'When can you start work?'},
-      type: 'single-select',
-      required: true,
-      order: 2,
-      options: START_TIME_OPTIONS,
-    },
+    startTimeQuestion(2),
   ];
 
   if (isNCR) {

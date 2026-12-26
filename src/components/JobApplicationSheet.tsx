@@ -2,7 +2,7 @@
  * JobApplicationSheet
  *
  * Bottom sheet that slides up from the bottom when a job type card is tapped.
- * Fetches the form template from the API and renders questions dynamically.
+ * Renders local questions for the selected category or hours.
  * Supports: single-select, multi-select, text, number question types.
  * Shows a success screen on submit.
  */
@@ -55,11 +55,11 @@ function ParallelogramIcon() {
   );
 }
 import { useAuth } from '../context/AuthContext';
-import { BorderRadius, FontSizes, Spacing, scaleLineHeight } from '../constants';
+import { BorderRadius, FontSizes, Spacing, Typography, scaleLineHeight } from '../constants';
 import {
   submitJobApplication,
 } from '../services/jobApplicationApi';
-import { getStaticForm, getStaticCategoryForm, isInDelhiNCR } from '../services/staticFormTemplates';
+import { getStaticForm, getStaticCategoryForm, isInDelhiNCR, MBM_FORM } from '../services/staticFormTemplates';
 import type {
   FormQuestion,
   FormTemplateResponse,
@@ -75,7 +75,8 @@ import type {
 export interface JobCategoryInfo {
   title: string;
   subtitle: string;
-  categoryKey: JobCategory;
+  // MBM has no supported jobConcern and must never be submitted.
+  categoryKey: JobCategory | null;
 }
 
 interface Props {
@@ -88,6 +89,7 @@ interface Props {
 
 const { height: SH } = Dimensions.get('window');
 const SHEET_MAX_HEIGHT = SH * 0.88;
+const QUESTION_TEXT = '#535151';
 
 // ─── Small Icons ─────────────────────────────────────────────────────────────
 
@@ -124,45 +126,40 @@ interface QuestionFieldProps {
   question: FormQuestion;
   value: string | string[] | undefined;
   onChange: (value: string | string[]) => void;
-  colors: any;
 }
 
-function QuestionField({ question, value, onChange, colors }: QuestionFieldProps) {
+function QuestionField({ question, value, onChange }: QuestionFieldProps) {
+  const { colors, isDark } = useTheme();
+  const optionColor = isDark ? colors.text : QUESTION_TEXT;
   const selected = value;
   const selectedArr = (value as string[]) || [];
 
   switch (question.type) {
     case 'single-select':
       return (
-        <View style={s.optionsGrid}>
+        <View
+          style={s.radioGrid}
+          accessibilityRole="radiogroup"
+          accessibilityLabel={question.question.hi}>
           {question.options?.map(opt => {
             const isSelected = selected === opt.id;
             return (
               <TouchableOpacity
                 key={opt.id}
-                style={[
-                  s.optionCard,
-                  isSelected
-                    ? { backgroundColor: colors.primaryLight, borderColor: 'transparent', borderWidth: 1.5 }
-                    : { backgroundColor: colors.iconCircleBackground, borderColor: 'transparent', borderWidth: 1.5 },
-                ]}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: isSelected }}
+                style={s.radioRow}
                 activeOpacity={0.75}
                 onPress={() => onChange(opt.id)}>
                 <View
                   style={[
-                    s.optionCheckCircle,
-                    {
-                      borderColor: colors.primary,
-                      backgroundColor: isSelected ? colors.primary : colors.background,
-                    },
+                    s.radioCircle,
+                    isDark && { borderColor: colors.textSecondary },
+                    isSelected && { borderColor: colors.primary },
                   ]}>
-                  {isSelected && <CheckIcon color="#fff" />}
+                  {isSelected && <View style={[s.radioDot, { backgroundColor: colors.primary }]} />}
                 </View>
-                <Text
-                  style={[
-                    s.optionLabel,
-                    { color: isSelected ? colors.textBlue : '#535151' },
-                  ]}>
+                <Text style={[s.radioLabel, isDark && { color: colors.text }]}>
                   {opt.label}
                 </Text>
               </TouchableOpacity>
@@ -206,7 +203,7 @@ function QuestionField({ question, value, onChange, colors }: QuestionFieldProps
                 <Text
                   style={[
                     s.optionLabel,
-                    { color: isSelected ? colors.textBlue : '#535151' },
+                    { color: isSelected ? colors.textBlue : optionColor },
                   ]}>
                   {opt.label}
                 </Text>
@@ -314,6 +311,11 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<SubmitApplicationResponse | null>(null);
+  const formOnly = jobCategory?.categoryKey === null;
+  const formContent = formOnly ? MBM_FORM : form;
+  const submitDisabled = formOnly || submitting;
+  const questionStyle = [s.questionText, { color: isDark ? colors.text : QUESTION_TEXT }];
+  const radioQuestionStyle = [s.radioQuestionText, { color: isDark ? colors.textSecondary : '#9FA5B1' }];
 
   // ── Animations ──────────────────────────────────────────────────────────────
 
@@ -362,6 +364,10 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
 
   const loadForm = useCallback(async () => {
     setLoadError(null);
+    if (jobCategory?.categoryKey === null) {
+      setForm(null);
+      return;
+    }
     // Show static form instantly so there's no loading spinner
     const staticForm = jobCategory
       ? getStaticCategoryForm(jobCategory.categoryKey, isNCR)
@@ -369,7 +375,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
     if (__DEV__) console.log('[JobSheet] staticForm', { formId: staticForm.formId, questionCount: staticForm.questions.length, questionIds: staticForm.questions.map(q => q.id) });
     setForm(staticForm);
     setLoadingForm(false);
-  }, [hoursType, jobCategory]);
+  }, [hoursType, jobCategory, isNCR]);
 
   // ── Answer helpers ──────────────────────────────────────────────────────────
 
@@ -416,7 +422,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
   }, []);
 
   const handleSubmit = useCallback(async () => {
-    if (!form) return;
+    if (!form || jobCategory?.categoryKey === null) return;
 
     const visibleQuestions = form.questions.filter(shouldShow);
     for (const q of visibleQuestions) {
@@ -428,7 +434,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
     }
 
     // Determine jobConcern — from category flow or form answer
-    const jobConcern = (jobCategory?.categoryKey || answers.job_type) as JobCategory;
+    const jobConcern = jobCategory ? jobCategory.categoryKey : (answers.job_type as JobCategory);
 
     // Determine workingHourType — from hours flow or form answer
     const workingHourType = (jobCategory ? answers.work_hours : hoursType) as HoursType;
@@ -497,8 +503,8 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
           <View
             style={[
               s.sheetInner,
+              isDark && { backgroundColor: colors.sheetBackground },
               {
-                backgroundColor: "#F4F5F7",
                 paddingBottom: insets.bottom + 16,
                 maxHeight: SHEET_MAX_HEIGHT,
               },
@@ -509,6 +515,8 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
               <View style={[s.handle, { backgroundColor: colors.sheetHandle }]} />
               <View style={{ flex: 1, alignItems: 'flex-end' }}>
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="बंद करें"
                   style={[s.closeBtn, { backgroundColor: 'transparent' }]}
                   onPress={() => { ReactNativeHapticFeedback.trigger('contextClick'); onClose(); }}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -526,7 +534,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
             <View style={s.parallelogramWrap} pointerEvents="none">
               <ParallelogramIcon />
             </View>
-            {step === 'success' && submitResult ? (
+            {!formOnly && step === 'success' && submitResult ? (
               <SuccessView
                 result={submitResult}
                 onClose={onClose}
@@ -537,14 +545,14 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                 {/* Header */}
                 <View style={s.header}>
                   <Text style={[s.headerLabel, { color: colors.primary }]}>
-                    आवेदन की गई नौकरी
+                    {formOnly ? 'आवेदन फॉर्म' : 'आवेदन की गई नौकरी'}
                   </Text>
                   <Text style={[s.headerHours, { color: colors.text }]}>
                     {hoursLabel}
                   </Text>
-                  {form && (
+                  {formContent && (
                     <Text style={[s.headerSubtitle, { color: colors.textSecondary }]}>
-                      {form.subtitle.hi}
+                      {formContent.subtitle.hi}
                     </Text>
                   )}
                 </View>
@@ -554,7 +562,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                   <View style={s.loadingWrap}>
                     <ActivityIndicator size="large" color={colors.primary} />
                   </View>
-                ) : loadError ? (
+                ) : !formOnly && loadError ? (
                   <View style={s.loadingWrap}>
                     <Text style={[s.errorText, { color: colors.danger }]}>
                       {loadError}
@@ -573,13 +581,13 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                     keyboardShouldPersistTaps="handled"
                     contentContainerStyle={s.scrollContent}>
                     <View style={[s.questionsContainer, { backgroundColor: colors.background }]}>
-                      {form?.questions
+                      {formContent?.questions
                         .filter(shouldShow)
                         .sort((a, b) => a.order - b.order)
                         .map((q, idx, arr) => (
                           <React.Fragment key={`${q.id}-${idx}`}>
                             <View style={s.questionBlock}>
-                              <Text style={[s.questionText, { color: '#535151' }]}>
+                              <Text style={q.type === 'single-select' ? radioQuestionStyle : questionStyle}>
                                 {q.question.hi}
                                 {q.required && (
                                   <Text style={{ color: colors.danger }}> *</Text>
@@ -589,7 +597,6 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                                 question={q}
                                 value={answers[q.id]}
                                 onChange={v => handleAnswer(q.id, v)}
-                                colors={colors}
                               />
                             </View>
                             {idx < arr.length - 1 && <View style={[s.questionDivider, { backgroundColor: colors.inputBorder }]} />}
@@ -597,21 +604,23 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                         ))}
                       {/* Submit */}
                       <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: submitDisabled }}
                         style={[
                           s.submitBtn,
                           {
-                            backgroundColor: submitting
+                            backgroundColor: submitDisabled
                               ? colors.buttonDisabled
                               : colors.primary,
                           },
                         ]}
                         onPress={handleSubmit}
-                        disabled={submitting}
+                        disabled={submitDisabled}
                         activeOpacity={0.85}>
-                        {submitting ? (
+                        {submitting && !formOnly ? (
                           <ActivityIndicator size="small" color="#fff" />
                         ) : (
-                          <Text style={[s.submitBtnText, { color: '#fff' }]}>
+                          <Text style={[s.submitBtnText, formOnly && { color: colors.textSecondary }]}>
                             आवेदन जमा करें
                           </Text>
                         )}
@@ -642,6 +651,7 @@ const s = StyleSheet.create({
     bottom: 0,
   },
   sheetInner: {
+    backgroundColor: '#F4F5F7',
     borderTopLeftRadius: BorderRadius.xxl,
     borderTopRightRadius: BorderRadius.xxl,
     overflow: 'hidden',
@@ -749,7 +759,47 @@ const s = StyleSheet.create({
     lineHeight: 22,
     marginBottom: 8,
   },
-  // Options grid
+  radioQuestionText: {
+    ...Typography.bodyBold,
+    fontSize: FontSizes.input2,
+    lineHeight: scaleLineHeight(22),
+    marginBottom: 6,
+  },
+  radioGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  radioRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexGrow: 1,
+    minWidth: '50%',
+    maxWidth: '100%',
+    minHeight: 44,
+    paddingEnd: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    gap: 12,
+  },
+  radioCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#7E7E7E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  radioLabel: {
+    ...Typography.h3,
+    color: '#374151',
+    flexShrink: 1,
+  },
+  // Multi-select options
   optionsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -764,14 +814,6 @@ const s = StyleSheet.create({
     borderRadius: 50,
     minWidth: '45%',
     flexShrink: 1,
-  },
-  optionCheckCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   optionCheckSquare: {
     width: 20,
@@ -807,6 +849,7 @@ const s = StyleSheet.create({
     marginTop: 8,
   },
   submitBtnText: {
+    color: '#fff',
     fontSize: FontSizes.button,
     fontFamily: 'GolosText-SemiBold',
     fontWeight: '600',

@@ -22,8 +22,8 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {useNavigation} from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {ScreenHeader} from '../../components/ScreenHeader';
 import {useAuth, useTheme, useLocationTrackingContext} from '../../context';
 import Axios from '../../services/Axios';
 import {config1} from '../../constants/config';
@@ -90,7 +90,6 @@ export function LocationDebugScreen() {
   const {colors, isDark} = useTheme();
   const {vendorId} = useAuth();
   const {trackingState: engineState, isInitialized: engineReady, activeShift: contextShift, lastSentAt, sendCount} = useLocationTrackingContext();
-  const navigation = useNavigation();
 
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [nannyData, setNannyData] = useState<NannyData | null>(null);
@@ -579,17 +578,14 @@ export function LocationDebugScreen() {
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       {/* Header */}
-      <View style={[s.header, {borderBottomColor: colors.border}]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={s.backBtn}>
-          <Text style={{color: colors.primary, fontSize: FontSizes.subtitle}}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={[s.headerTitle, {color: colors.text}]}>Location Tracking</Text>
-        <TouchableOpacity onPress={onRefresh} style={s.backBtn}>
-          <Text style={{color: colors.primary, fontSize: FontSizes.body, textAlign: 'right'}}>
-            {refreshing ? '...' : '↻'}
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <ScreenHeader
+        title="Location Tracking"
+        right={
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh" onPress={onRefresh}>
+            <Text style={{color: colors.primary, fontSize: FontSizes.h3}}>{refreshing ? '...' : '↻'}</Text>
+          </TouchableOpacity>
+        }
+      />
 
       {/* Tabs */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabBar}>
@@ -709,16 +705,6 @@ function EmptyState({text}: {text: string}) {
 
 const s = StyleSheet.create({
   container: {flex: 1},
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  backBtn: {width: 60},
-  headerTitle: {fontSize: FontSizes.subtitle2, fontWeight: '700'},
   tabBar: {
     flexDirection: 'row',
     borderBottomWidth: StyleSheet.hairlineWidth,

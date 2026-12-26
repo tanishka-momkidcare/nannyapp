@@ -3,6 +3,7 @@ import { View, ViewStyle } from 'react-native';
 
 type Props = {
     size?: number;
+    ringWidth?: number;
     color1?: string;
     color2?: string;
     color3?: string;
@@ -11,13 +12,14 @@ type Props = {
 
 export function SoftCircle({
     size = 220,
+    ringWidth = size * 0.1,
     color1 = '#D6F0F7',
     color2 = '#C5E8EB',
     color3 = '#B6DAE1',
     style,
 }: Props) {
-    const s2 = size * 0.8;
-    const s3 = size * 0.6;
+    const s2 = size - ringWidth * 2;
+    const s3 = size - ringWidth * 4;
 
     return (
         <View style={[{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, style]}>

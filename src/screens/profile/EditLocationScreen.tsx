@@ -18,6 +18,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
 import {useAuth, useTheme} from '../../context';
+import {ScreenHeader} from '../../components/ScreenHeader';
 import {BorderRadius, FontSizes, GOOGLE_MAPS_API_KEY, reverseGeocode} from '../../constants';
 import type {AppStackParamList} from '../../navigation/types';
 import {addJobLocation} from '../../services/jobLocationApi';
@@ -263,10 +264,9 @@ export function EditLocationScreen({navigation}: Props) {
     <SafeAreaView style={[s.safe, {backgroundColor: colors.background}]}> 
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
 
+      <ScreenHeader title="Job Location" />
+
       <View style={s.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={s.backBtn}>
-          <Ionicons name="arrow-back" size={22} color={colors.text} />
-        </TouchableOpacity>
         <View style={[s.searchBox, {backgroundColor: colors.inputBackground, borderColor: colors.inputBorder}]}> 
           <Ionicons name="search-outline" size={18} color={colors.inputPlaceholder} style={{marginRight: 8}} />
           <TextInput
@@ -393,13 +393,6 @@ const s = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 12,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   searchBox: {
     flex: 1,

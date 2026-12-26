@@ -72,7 +72,7 @@ class LocationForegroundService : Service() {
         fun startIfConfigured(context: Context) {
             if (!isConfigured(context)) return
             val intent = Intent(context, LocationForegroundService::class.java).apply {
-                putExtra("title", "MomKidCare")
+                putExtra("title", "Momkidcare")
                 putExtra("body", "लोकेशन ट्रैकिंग चालू है")
             }
             try {
@@ -100,7 +100,7 @@ class LocationForegroundService : Service() {
         Log.i(TAG, "onStartCommand called")
         isExplicitStop = false
 
-        val title = intent?.getStringExtra("title") ?: "MomKidCare"
+        val title = intent?.getStringExtra("title") ?: "Momkidcare"
         val body = intent?.getStringExtra("body") ?: "Location tracking active"
 
         createNotificationChannel()

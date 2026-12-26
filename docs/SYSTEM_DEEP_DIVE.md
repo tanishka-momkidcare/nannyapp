@@ -569,7 +569,7 @@ Source: LocationTrackingEngine.ts lines 128–134 (startForegroundService)
 ```
 
 On Android, `startShift()` launches a foreground service with a persistent notification:
-- Title: "MomKidCare"
+- Title: "Momkidcare"
 - Body: "शिफ्ट ट्रैकिंग चालू है" (Hindi: "Shift tracking is active")
 
 `saveTrackingConfig(nannyId, apiBase, token)` persists the config to SharedPreferences so the service can upload location data independently even if the React Native JS bridge is killed.

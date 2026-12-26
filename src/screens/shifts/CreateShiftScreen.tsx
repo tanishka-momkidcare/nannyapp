@@ -30,6 +30,7 @@ import {GooglePlacesAutocomplete} from 'react-native-google-places-autocomplete'
 import Geolocation from '@react-native-community/geolocation';
 import Svg, {Path} from 'react-native-svg';
 import {useAuth, useTheme} from '../../context';
+import {ScreenHeader} from '../../components/ScreenHeader';
 import {useLocationTrackingContext} from '../../context/LocationTrackingContext';
 import {GOOGLE_MAPS_API_KEY, reverseGeocode, config1} from '../../constants/config';
 import {FontSizes, scaleLineHeight} from '../../constants';
@@ -50,14 +51,6 @@ const DURATION_OPTIONS = [
 const RADIUS_OPTIONS = [100, 150, 200, 300, 500];
 
 // Icons
-function BackIcon({color}: {color: string}) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M19 12H5M12 19l-7-7 7-7" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
 function LocateIcon({color}: {color: string}) {
   return (
     <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
@@ -222,13 +215,7 @@ export function CreateShiftScreen() {
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       {/* Header */}
-      <View style={[st.header, {backgroundColor: colors.background, borderBottomColor: colors.border}]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={st.headerBtn}>
-          <BackIcon color={colors.text} />
-        </TouchableOpacity>
-        <Text style={[st.headerTitle, {color: colors.text}]}>नई शिफ्ट बनाएं</Text>
-        <View style={st.headerBtn} />
-      </View>
+      <ScreenHeader title="नई शिफ्ट बनाएं" />
 
       {/* Map */}
       <View style={st.mapContainer}>
@@ -414,17 +401,6 @@ export function CreateShiftScreen() {
 
 const st = StyleSheet.create({
   container: {flex: 1},
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    zIndex: 10,
-  },
-  headerBtn: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
-  headerTitle: {fontSize: FontSizes.subtitle2, fontWeight: '700'},
   mapContainer: {flex: 1, position: 'relative'},
   map: {...StyleSheet.absoluteFillObject},
   searchOverlay: {

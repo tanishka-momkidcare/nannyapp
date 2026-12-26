@@ -16,7 +16,7 @@ import {OnboardingStack, AuthStack, AppStack} from './stacks';
  * these groups, so a logged-out user can never access protected screens.
  */
 export function RootNavigator() {
-  const {isLoggedIn, isLoading, hasSeenOnboarding} = useAuth();
+  const {isLoggedIn, isDevPreview, isLoading, hasSeenOnboarding} = useAuth();
   const {colors} = useTheme();
 
   if (isLoading) {
@@ -31,7 +31,7 @@ export function RootNavigator() {
     <NavigationContainer>
       {!hasSeenOnboarding ? (
         <OnboardingStack />
-      ) : !isLoggedIn ? (
+      ) : !isLoggedIn && !(__DEV__ && isDevPreview) ? (
         <AuthStack />
       ) : (
         <AppStack />

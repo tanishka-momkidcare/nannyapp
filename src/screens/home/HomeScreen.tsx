@@ -5,15 +5,12 @@ import {
   Easing,
   FlatList,
   Image,
-  LayoutAnimation,
+  LayoutChangeEvent,
   Platform,
-  ScrollView,
   StatusBar,
   StyleSheet,
-  Switch,
   Text,
   TouchableOpacity,
-  UIManager,
   View,
   ViewToken,
 } from 'react-native';
@@ -25,124 +22,77 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuth, useTheme } from '../../context';
 import { useTabBarVisibility } from '../../context/TabBarVisibilityContext';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { AppStackParamList } from '../../navigation/types';
-import { FontSizes, Spacing, BorderRadius, scaleFont, scaleLineHeight, Colors } from '../../constants';
+import { FontSizes, Spacing, BorderRadius, scaleFont, scaleLineHeight, Typography } from '../../constants';
 import { fetchVendorHome } from '../../services/authApi';
 import type { VendorHomeLocation } from '../../services/authApi';
 import { MKCLogo } from '../../assets/images/MKCLogo';
 import { MKCLogoIconBlue } from '../../assets/images/MKCLogoIconBlue';
 import { BlurEllipse, SoftCircle } from '../../components';
 import { JobApplicationSheet } from '../../components/JobApplicationSheet';
+import { Breathe, Reveal } from '../../components/Motion';
+import { FaqItem } from '../../components/FaqItem';
 import type { JobCategoryInfo } from '../../components/JobApplicationSheet';
 import { LoginScreenBottomIcon } from '../../assets/images/LoginScreenBottomIcon';
+import ProfileIcon from '../../assets/icons/profileTab.svg';
+import WaveLine from '../../assets/waveLineIcon.svg';
+import WalletIcon from '../../assets/walletIconRed.svg';
+import actionCaregiver from '../../assets/actionCaregiver.png';
 import HelpWoman from '../../assets/helpCardWomen.png';
+import insuranceMother from '../../assets/insuranceMother.png';
 import japaIcon from '../../assets/JapaIcon.png';
 import nannyIcon from '../../assets/nannyIcon.png';
 import babySitterIcon from '../../assets/babySitterIcon.png';
 import babyMaidIcon from '../../assets/babyMaidIcon.png';
+import mbmIcon from '../../assets/mbmIcon.png';
 import momWithBabyBg from '../../assets/joyful-mother-with-baby.png';
 import pencilImage from '../../assets/pencilImage.png';
 
 const { width: SW } = Dimensions.get('window');
-const SECTION_GAP = 32;
-const SECTION_CONTENT_GAP = 8;
-const HP = Spacing.hp; // horizontal padding for all sections
+const SECTION_GAP = scaleFont(61);
+const SECTION_CONTENT_GAP = Spacing.hp;
+const HP = Spacing.lg;
+const HEADER_INSET = Math.round(SW * 25 / 390);
+const LOCATION_ROW_MIN_HEIGHT = 44;
+const ACTION_GLOW_OVERHANG = LOCATION_ROW_MIN_HEIGHT + Spacing.xl;
+const CARD_WIDTH = Math.round(SW * 300 / 390);
+// Action cards line up with the Job categories block.
+const ACTION_INSET = HP;
+const ACTION_CARD_WIDTH = SW - 2 * HP;
+const ACTION_CARD_HEIGHT = scaleFont(176);
+const ACTION_IMAGE_WIDTH = Math.round(ACTION_CARD_WIDTH * 0.46);
+const ACTION_IMAGE_OVERHANG = Spacing.xxl;
+const ACTION_IMAGE_HEIGHT = ACTION_CARD_HEIGHT + ACTION_IMAGE_OVERHANG;
+const BENEFIT_GAP = scaleFont(12);
+const CATEGORY_GAP = scaleFont(10);
+const TAB_BAR_CLEARANCE = Spacing.tabBarSpace + SECTION_CONTENT_GAP;
+const WHY_INSET = scaleFont(38);
 
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
-
-const FAQ_ANIM_CONFIG = {
-  duration: 280,
-  create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
-  update: { type: LayoutAnimation.Types.easeInEaseOut },
-  delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
-} as const;
-
-function FaqItem({
-  item,
-  index,
-  isLast,
-  isExpanded,
-  onToggle,
-  colors,
-}: {
-  item: { q: string; a: string };
-  index: number;
-  isLast: boolean;
-  isExpanded: boolean;
-  onToggle: () => void;
-  colors: any;
-}) {
-  const rotation = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
-  const animHeight = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
-  const [contentHeight, setContentHeight] = useState(0);
-
-  useEffect(() => {
-    const easing = Easing.bezier(0.4, 0.0, 0.2, 1);
-    Animated.parallel([
-      Animated.timing(rotation, {
-        toValue: isExpanded ? 1 : 0,
-        duration: 350,
-        easing,
-        useNativeDriver: false,
-      }),
-      Animated.spring(animHeight, {
-        toValue: isExpanded ? 1 : 0,
-        damping: 20,
-        stiffness: 180,
-        mass: 0.8,
-        useNativeDriver: false,
-      }),
-    ]).start();
-  }, [isExpanded, rotation, animHeight]);
-
-  const rotate = rotation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '180deg'],
-  });
-
-  const height = animHeight.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, contentHeight],
-  });
-
-  const opacity = animHeight.interpolate({
-    inputRange: [0, 0.3, 1],
-    outputRange: [0, 0.2, 1],
-  });
-
-  return (
-    <>
-      <TouchableOpacity style={styles.faqItem} activeOpacity={0.7} onPress={onToggle}>
-        <Text style={[styles.faqQuestion, { color: colors.textMuted }]}>{item.q}</Text>
-        <Animated.View style={{ transform: [{ rotate }] }}>
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
-            <Path d="M6 9l6 6 6-6" stroke={colors.textBlue} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
-        </Animated.View>
-      </TouchableOpacity>
-      <Animated.View style={{ height, opacity, overflow: 'hidden' }}>
-        <View
-          style={{ position: 'absolute', width: '100%' }}
-          onLayout={e => {
-            const h = e.nativeEvent.layout.height;
-            if (h > 0 && h !== contentHeight) setContentHeight(h);
-          }}>
-          <Text style={[styles.faqAnswer, { color: colors.textMuted }]}>{item.a}</Text>
-        </View>
-      </Animated.View>
-      {!isLast && <View style={[styles.faqDivider, { backgroundColor: colors.inputBorder }]} />}
-    </>
-  );
-}
+const FAQS = [
+  {
+    q: 'मुझे सैलरी कैसे और कब मिलेगी?',
+    a: 'पहले महीने की सैलरी आपको हमारे माध्यम से आपके बैंक अकाउंट में ट्रांसफर की जाएगी। इसके बाद, दूसरे महीने से आपकी सैलरी सीधे क्लाइंट द्वारा दी जाएगी, जो बैंक ट्रांसफर या कैश के रूप में हो सकती है।',
+  },
+  {
+    q: 'क्या मैं पार्ट-टाइम काम कर सकती हूँ?',
+    a: 'हाँ, आप पार्ट-टाइम काम कर सकती हैं। हमारे पास 8 घंटे, 10 घंटे और 24 घंटे (फुल-टाइम/लाइव-इन) काम के विकल्प उपलब्ध हैं। इसके अलावा, मदर-बेबी मसाज के लिए 2 घंटे का काम भी उपलब्ध है। आप अपनी सुविधा और अनुभव के अनुसार इनमें से कोई भी विकल्प चुन सकती हैं।',
+  },
+  {
+    q: 'क्या मुझे अपने आसपास काम मिलेगा?',
+    a: 'हाँ, आपको अपने आसपास काम मिल सकता है। यदि आप 24 घंटे (लाइव-इन) काम चाहती हैं, तो 1–2 दिनों में काम मिल सकता है। यदि आप 10 घंटे का काम 5–6 किमी के अंदर करना चाहती हैं, तो 2–3 दिनों में काम दिलाने की कोशिश की जाती है। बेहतर रिजल्ट के लिए लोकेशन और उपलब्धता थोड़ी फ्लेक्सिबल रखें।',
+  },
+  {
+    q: 'अगर मुझे जॉब पसंद न आए या कोई इमरजेंसी की स्थिति बन जाए तो मुझे क्या करना चाहिए?',
+    a: 'अगर जॉब पसंद न आए या क्लाइंट के साथ कोई समस्या हो, तो चिंता न करें। जॉब शुरू होने से पहले इंटरव्यू कराया जाता है ताकि दोनों एक-दूसरे को समझ सकें। जॉब के दौरान कोई समस्या आने पर आप तुरंत Momkidcare टीम से संपर्क कर सकती हैं। किसी भी इमरजेंसी या पारिवारिक स्थिति में हम आपकी पूरी मदद करते हैं और सुरक्षित व सही काम दिलाने की कोशिश करते हैं।',
+  },
+];
 
 type ActionCard = {
   id: string;
   title: string;
   description: string;
   cta: string;
-  image: null; // placeholder for actual images
 };
 
 const ACTION_CARDS: ActionCard[] = [
@@ -151,155 +101,134 @@ const ACTION_CARDS: ActionCard[] = [
     title: 'अपनी KYC अपडेट करें',
     description: 'चुने हुए विशेषज्ञों के पैनल से सही\nऔर भरोसेमंद मार्गदर्शन पाएं',
     cta: 'शुरू करें',
-    image: null,
   },
   {
     id: '2',
     title: 'प्रोफाइल पूरा करें',
     description: 'अपनी प्रोफाइल पूरी करें और\nज्यादा जॉब पाएं',
     cta: 'शुरू करें',
-    image: null,
   },
   {
     id: '3',
     title: 'ट्रेनिंग शुरू करें',
     description: 'फ्री ट्रेनिंग लें और अपनी\nस्किल्स बढ़ाएं',
     cta: 'शुरू करें',
-    image: null,
   },
 ];
 
-const JOB_CATEGORIES_LIGHT = [
-  { id: '1', title: 'जापा', subtitle: 'Japa', icon: japaIcon, bgColor: '#F3F4F9', categoryKey: 'japa' as const },
-  { id: '2', title: 'नैनी', subtitle: 'Nanny', icon: nannyIcon, bgColor: '#FEF5F6', categoryKey: 'nanny' as const },
-  { id: '3', title: 'बेबीसिटर', subtitle: 'Babysitter', icon: babySitterIcon, bgColor: '#FDF9F0', categoryKey: 'babysitter' as const },
-  { id: '4', title: 'बेबी मेड', subtitle: 'BabyMaid', icon: babyMaidIcon, bgColor: '#E7F0F4', categoryKey: 'baby-maid' as const },
-];
+const JOB_CATEGORIES = [
+  { title: 'जापा', subtitle: 'Japa', categoryKey: 'japa', icon: japaIcon, light: '#F3F4F9', dark: '#1B2838' },
+  { title: 'नैनी', subtitle: 'Nanny', categoryKey: 'nanny', icon: nannyIcon, light: '#FEF5F6', dark: '#2A1B1E' },
+  { title: 'बेबीसिटर', subtitle: 'Babysitter', categoryKey: 'babysitter', icon: babySitterIcon, light: '#FDF9F0', dark: '#2A2418' },
+  { title: 'बेबी मेड', subtitle: 'BabyMaid', categoryKey: 'baby-maid', icon: babyMaidIcon, light: '#E7F0F4', dark: '#1A2830' },
+] as const;
 
-const JOB_CATEGORIES_DARK = [
-  { id: '1', title: 'जापा', subtitle: 'Japa', icon: japaIcon, bgColor: '#1B2838', categoryKey: 'japa' as const },
-  { id: '2', title: 'नैनी', subtitle: 'Nanny', icon: nannyIcon, bgColor: '#2A1B1E', categoryKey: 'nanny' as const },
-  { id: '3', title: 'बेबीसिटर', subtitle: 'Babysitter', icon: babySitterIcon, bgColor: '#2A2418', categoryKey: 'babysitter' as const },
-  { id: '4', title: 'बेबी मेड', subtitle: 'BabyMaid', icon: babyMaidIcon, bgColor: '#1A2830', categoryKey: 'baby-maid' as const },
-];
+const MBM_CATEGORY: JobCategoryInfo = {
+  title: 'माँ-शिशु मालिश',
+  subtitle: 'MBM',
+  categoryKey: null,
+};
 
-function ReferralIcon() {
+function ReferralIcon({ color }: { color: string }) {
   return (
-    <Svg width={64} height={64} viewBox="0 0 24 24" fill="none">
-      <Path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="#4A90D9" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx={8.5} cy={7} r={4} stroke="#4A90D9" strokeWidth={1.5} />
-      <Path d="M20 8v6M17 11h6" stroke="#4A90D9" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+    <Svg width={scaleFont(34)} height={scaleFont(34)} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <Circle cx={8.5} cy={7} r={4} />
+      <Path d="M20 8v6M17 11h6" />
     </Svg>
   );
 }
 
 const BENEFIT_SLIDES = [
   {
-    id: '1',
+    id: 'insurance',
     title: 'चिकित्सा बीमा सुविधा',
     subtitle: 'आपकी सुरक्षा हमारे लिए महत्वपूर्ण है',
     desc: 'बीमा से जुड़े सभी दस्तावेज़ यहाँ देखें और डाउनलोड करें',
     cta: 'डाउनलोड करें',
-    bgColor: '#E3EDFC',
-    btnColor: '#E07A2F',
-    image: HelpWoman,
-    icon: null,
+    image: insuranceMother,
   },
   {
-    id: '2',
+    id: 'referral',
     title: '₹1000 तक बोनस कमाएं!',
     subtitle: 'अपनी सहेली को हमारे साथ काम दिलवाएं और बोनस पाएं।',
     desc: null,
     cta: 'रेफर करें',
-    bgColor: '#E3EDFC',
-    btnColor: '#1B7FF6',
     image: null,
-    icon: <ReferralIcon />,
   },
 ];
 
+// The last card snaps to the scroll limit so its right inset mirrors the first card's left inset.
+const BENEFIT_SNAP_OFFSETS = BENEFIT_SLIDES.slice(0, -1).map(
+  (_, index) => index * (CARD_WIDTH + BENEFIT_GAP),
+);
+
 /* ── Icons ── */
-function BellIcon({ color }: { color: string }) {
+function MenuIcon({ color }: { color: string }) {
   return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M18 8A6 6 0 1 0 6 8c0 7-3 9-3 9h18s-3-2-3-9Z"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M13.73 21a2 2 0 0 1-3.46 0"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <Svg pointerEvents="none" width={scaleFont(16)} height={scaleFont(14)} viewBox="0 0 16 14">
+      <Path d="M1 2h14M1 7h14M1 12h14" stroke={color} strokeWidth={1.5} strokeLinecap="round" />
     </Svg>
   );
 }
 
-function MenuIcon({ color }: { color: string }) {
+function EditLocationIcon({ color }: { color: string }) {
   return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M3 12h18M3 6h18M3 18h18"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <Svg pointerEvents="none" width={Spacing.md} height={Spacing.md} viewBox="0 0 24 24" fill="none"
+      stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+      <Path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" />
     </Svg>
   );
 }
 
 function LocationIcon({ color, strokeColor }: { color: string; strokeColor: string }) {
   return (
-    <Svg width={16} height={16} viewBox="0 0 24 24" fill={color}>
-      <Path
-        d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 1 1 18 0Z"
-        stroke={strokeColor}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Circle cx={12} cy={10} r={3} stroke={strokeColor} strokeWidth={2} />
+    <Svg width={scaleFont(17)} height={scaleFont(21)} viewBox="0 0 18 22" fill={color}>
+      <Path d="M9 0a9 9 0 0 0-9 9c0 4.5 3.2 7.4 7.5 12.3a2 2 0 0 0 3 0C14.8 16.4 18 13.5 18 9a9 9 0 0 0-9-9Z" />
+      <Circle cx={9} cy={9} r={4.4} stroke={strokeColor} strokeWidth={1.7} />
     </Svg>
   );
 }
 
-function StarIcon({ color }: { color: string }) {
-  return (
-    <Svg width={14} height={14} viewBox="0 0 24 24" fill={color}>
-      <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2Z" />
-    </Svg>
-  );
-}
+const WHY_STATS = [
+  {
+    label: 'महिलाओं के लिए, महिलाओं द्वारा',
+    icon: (
+      <Svg width={scaleFont(21)} height={scaleFont(18)} viewBox="0 0 21 18" fill="#FFF">
+        <Circle cx={7} cy={8} r={4.8} />
+        <Path d="M0 18a7.5 5 0 0 1 14 0H0ZM8 2.2a5.3 5.3 0 1 1 4.6 8A6 6 0 0 0 8 2.2ZM11 13a6.4 6.4 0 0 1 10 2h-6.7A8 8 0 0 0 11 13Z" />
+      </Svg>
+    ),
+  },
+  {
+    label: '100% सुरक्षित व वेरीफाइड जॉब्स',
+    icon: (
+      <Svg width={scaleFont(20)} height={scaleFont(20)} viewBox="0 0 20 20">
+        <Path d="m10 1 2.5 6.2 6.5.5-5 4.3 1.6 6.5-5.6-3.6-5.6 3.6L6 12 1 7.7l6.5-.5Z" fill="#FFF" stroke="#FFF" strokeWidth={1.4} strokeLinejoin="round" />
+      </Svg>
+    ),
+  },
+  {
+    label: '10000+ Client Served in NCR',
+    icon: (
+      <Svg width={scaleFont(19)} height={scaleFont(23)} viewBox="0 0 19 23" fill="#FFF">
+        <Circle cx={9.5} cy={9} r={8} fill="none" stroke="#FFF" strokeWidth={1.6} />
+        <Path d="M9.5 3.6 11 7.4l4 .3-3 2.6.9 4-3.4-2.2-3.4 2.2.9-4-3-2.6 4-.3ZM4.5 15 3 22l3-1.5L8 23l1.5-6ZM14.5 15 16 22l-3-1.5-2 2.5-1.5-6Z" />
+      </Svg>
+    ),
+  },
+];
 
-function ChevronRight({ color = '#1B7FF6' }: { color?: string }) {
+function ChevronRight({ color }: { color: string }) {
   return (
-    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+    <Svg width={scaleFont(12)} height={scaleFont(16)} viewBox="0 0 12 16" fill="none">
       <Path
-        d="M9 6l6 6-6 6"
+        d="M4 4l4 4-4 4"
         stroke={color}
-        strokeWidth={2.5}
+        strokeWidth={1.6}
         strokeLinecap="round"
         strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function WaveLine() {
-  return (
-    <Svg width={32} height={18} viewBox="0 0 31.244 18.434" fill="none">
-      <Path
-        d="M-2893.9,22918.082s9.628,3.348,11.063-4.338,11.063-4.342,11.063-4.342,9.219.986,8.4-8.482"
-        transform="translate(2894.061 -22900.877)"
-        fill="none"
-        stroke="#98C4F7"
-        strokeWidth={1.5}
       />
     </Svg>
   );
@@ -307,70 +236,103 @@ function WaveLine() {
 
 function JobTypeCard({
   badgeText,
-  badgeSubText,
   title,
-  subtitle,
-  isDark,
-  colors,
   onPress,
 }: {
   badgeText: string;
-  badgeSubText?: string;
   title: string;
-  subtitle?: string;
-  isDark: boolean;
-  colors: any;
   onPress: () => void;
 }) {
+  const { colors, isDark } = useTheme();
+  const textColor = isDark ? colors.text : '#504D4D';
   return (
-    <TouchableOpacity style={[styles.jobTypeCard, { backgroundColor: colors.card, borderColor: colors.textBlue }]} activeOpacity={0.8} onPress={onPress}>
-      <View style={[styles.jobTypeInner, { backgroundColor: colors.cardInner }]}>
-        <View style={styles.jobTypeLeft}>
-          <View style={[styles.jobTypeBadge, { backgroundColor: colors.card }]}>
-            <Text style={[styles.jobTypeBadgeText, { color: colors.text }]}>{badgeText}</Text>
-            {badgeSubText && (
-              <Text style={[styles.jobTypeBadgeSubText, { color: colors.text }]}>{badgeSubText}</Text>
-            )}
-          </View>
-          <View style={{ marginVertical: scaleFont(6) }}>
-            <Text style={[styles.jobTypeTitle, { color: colors.text }]}>{title}</Text>
-            {subtitle && (
-              <Text style={[styles.jobTypeSubtitle, { color: colors.textMuted }]}>{subtitle}</Text>
-            )}
-          </View>
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={[styles.jobTypeCard, isDark && { borderColor: colors.textBlue }]}
+      activeOpacity={0.8}
+      onPress={onPress}>
+      <View style={[styles.jobTypeInner, isDark && { backgroundColor: colors.cardInner }]}>
+        <View style={[styles.jobTypeBadge, { backgroundColor: colors.card }]}>
+          <Text style={[styles.jobTypeBadgeText, { color: textColor }]}>{badgeText}{'\n'}Hrs</Text>
         </View>
-        <View style={styles.jobTypeWaveContainer}>
-          <WaveLine />
-          <View style={{ marginTop: -8 }}>
-            <WaveLine />
-          </View>
+        <View style={styles.jobTypeText}>
+          <Text style={[styles.jobTypeTitle, { color: textColor }]}>{title}</Text>
+          <Text style={[styles.jobTypeSubtitle, { color: isDark ? colors.textSecondary : textColor }]}>
+            जापा / नैनी / बेबीसिटर
+          </Text>
         </View>
-        <ChevronRight color={colors.primary} />
+        <View style={styles.jobTypeWaveContainer} pointerEvents="none">
+          <WaveLine width={scaleFont(31)} height={scaleFont(18)} />
+          <WaveLine width={scaleFont(31)} height={scaleFont(18)} style={styles.jobTypeSecondWave} />
+        </View>
+        <ChevronRight color={colors.textBlue} />
       </View>
     </TouchableOpacity>
   );
 }
 
 export function HomeScreen() {
-  const { colors, isDark, themeMode, setThemeMode } = useTheme();
-  const { signOut, vendorName, vendorMobile, vendorLocation, updateVendorLocation, setHasJobLocation, signIn } = useAuth();
+  const { colors, isDark } = useTheme();
+  const { isDevPreview, vendorName, vendorMobile, vendorLocation, updateVendorLocation, setHasJobLocation, signIn } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
-  const { handleScroll, hide, show } = useTabBarVisibility();
+  const { handleScroll, show } = useTabBarVisibility();
   const insets = useSafeAreaInsets();
   const [currentIndex, setCurrentIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
   const [expandedFaq, setExpandedFaq] = useState<number | null>(0);
+  const reduceMotion = useReducedMotion();
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [whyTop, setWhyTop] = useState<number | null>(null);
+  const scrollY = useRef(new Animated.Value(0)).current;
+
+  const onHomeScroll = Animated.event(
+    [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+    { useNativeDriver: true, listener: handleScroll },
+  );
+  const benefitsEnd = isDark ? '#1B1B1B' : '#FCF2F0';
+  const whyMotion = !reduceMotion && whyTop !== null && viewportHeight > 0
+    ? {
+        opacity: scrollY.interpolate({
+          inputRange: [whyTop - viewportHeight * 0.9, whyTop - viewportHeight * 0.55],
+          outputRange: [0.85, 1],
+          extrapolate: 'clamp',
+        }),
+        transform: [{
+          translateY: scrollY.interpolate({
+            inputRange: [whyTop - viewportHeight * 0.9, whyTop - viewportHeight * 0.55],
+            outputRange: [12, 0],
+            extrapolate: 'clamp',
+          }),
+        }],
+      }
+    : undefined;
+
+  function onViewportLayout(event: LayoutChangeEvent) {
+    setViewportHeight(event.nativeEvent.layout.height);
+  }
 
   const toggleFaq = useCallback((index: number) => {
-    LayoutAnimation.configureNext(FAQ_ANIM_CONFIG);
     setExpandedFaq(prev => (prev === index ? null : index));
   }, []);
+  const reveal = { scrollY, viewportHeight, reduceMotion };
   const [homeVendorName, setHomeVendorName] = useState<string | null>(null);
   const [primaryLocation, setPrimaryLocation] = useState<VendorHomeLocation | null>(null);
   const [secondaryLocations, setSecondaryLocations] = useState<VendorHomeLocation[]>([]);
   const [jobSheetVisible, setJobSheetVisible] = useState(false);
   const [jobSheetHours, setJobSheetHours] = useState<'24-hours' | '10-hours'>('24-hours');
   const [jobSheetCategory, setJobSheetCategory] = useState<JobCategoryInfo | undefined>(undefined);
+  const mutedText = isDark ? colors.textSecondary : colors.textMuted;
+  const offerText = isDark ? colors.text : '#2D3142';
+  const displayName = homeVendorName || vendorName || vendorMobile;
+  const avatarInitial = displayName?.charAt(0).toUpperCase();
+  const address = primaryLocation?.address || vendorLocation;
+  const locationLabel = address || 'Location not set';
+
+  function openJobCategory(category: JobCategoryInfo) {
+    setJobSheetCategory(category);
+    setJobSheetVisible(true);
+  }
 
   const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -380,18 +342,16 @@ export function HomeScreen() {
     },
   ).current;
 
-  function toggleTheme() {
-    setThemeMode(themeMode === 'light' ? 'system' : 'light');
-  }
-
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
       show();
       setExpandedFaq(0);
-      void loadHomeData();
+      if (!(__DEV__ && isDevPreview)) {
+        void loadHomeData();
+      }
     });
     return unsubscribe;
-  }, [navigation, show]);
+  }, [navigation, show, isDevPreview]);
 
   async function loadHomeData() {
     try {
@@ -418,109 +378,91 @@ export function HomeScreen() {
         translucent
       />
 
-      <ScrollView
+      <Animated.ScrollView
+        testID="home-scroll"
         showsVerticalScrollIndicator={false}
-        onScroll={handleScroll}
+        onLayout={onViewportLayout}
+        onScroll={onHomeScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top }]}>
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + TAB_BAR_CLEARANCE }}>
 
-        {/* ── Header wrapper ── */}
-        <View style={styles.headerWrapper}>
-          <View style={[styles.header, { backgroundColor: colors.background }]}>
-            <MKCLogo width={90} height={40} />
-            <View style={styles.headerRight}>
-              {/* <Switch
-                value={isDark}
-                onValueChange={toggleTheme}
-                trackColor={{ false: colors.switchTrackOff, true: colors.switchTrackOn }}
-                thumbColor={colors.switchThumb}
-                style={styles.themeSwitch}
-              />
-              <TouchableOpacity style={styles.iconButton} activeOpacity={0.7}>
-                <BellIcon color={colors.text} />
-                <View style={[styles.bellBadge, { backgroundColor: colors.danger }]} />
-              </TouchableOpacity> */}
-              <TouchableOpacity style={styles.iconButton} activeOpacity={0.7} onPress={() => { hide(); navigation.navigate('ProfileSettings'); }}>
-                <MenuIcon color={colors.text} />
-              </TouchableOpacity>
-            </View>
+        <View style={styles.header}>
+          <View pointerEvents="none" style={styles.logoIconOverlap}>
+            <MKCLogoIconBlue width={scaleFont(120)} height={scaleFont(120)} />
           </View>
-          {/* Bottom-only shadow */}
-          <LinearGradient
-            colors={['rgba(0,0,0,0.08)', 'rgba(0,0,0,0.02)', 'transparent']}
-            style={styles.headerShadow}
+          <MKCLogo
+            width={scaleFont(78)}
+            height={scaleFont(34)}
+            style={isDark ? styles.darkHeaderLogo : styles.headerLogo}
           />
-          {/* MKC Logo Icon — decorative, spans from avatar to header */}
-          <MKCLogoIconBlue
-            width={120}
-            height={120}
-            style={styles.logoIconOverlap}
-          />
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="प्रोफाइल और सेटिंग्स"
+            style={styles.iconButton}
+            activeOpacity={0.5}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            onPress={() => navigation.navigate('ProfileSettings')}>
+            <MenuIcon color={colors.text} />
+          </TouchableOpacity>
         </View>
 
         {/* ── User Card ── */}
-        <View style={[styles.userCard, { backgroundColor: colors.background }]}>
+        <View style={styles.userCard}>
           <View style={styles.userCardTop}>
-            <View style={styles.userLeft}>
-              <View style={[styles.avatar, { backgroundColor: colors.avatarBackground }]}>
-                <Text style={[styles.avatarText, { color: colors.textMuted, backgroundColor: colors.avatarOverlay }]}>
-                  {(vendorName || vendorMobile || '?').charAt(0).toUpperCase()}
-                </Text>
-              </View>
-              <View style={styles.userInfo}>
-                <Text style={[styles.greeting, { color: colors.text }]}>
-                  नमस्ते, {homeVendorName || vendorName || vendorMobile || 'User'}!
-                </Text>
-                <View style={styles.statusRow}>
-                  <Text style={[styles.statusText, { color: colors.textMuted }]}>
-                    स्टेटस: Onboarded
+            <View style={[styles.avatar, isDark && { backgroundColor: colors.avatarBackground }]}>
+              <View style={[styles.avatarCircle, { backgroundColor: colors.avatarOverlay }]}>
+                {avatarInitial ? (
+                  <Text style={[styles.avatarText, { color: isDark ? colors.text : mutedText }]}>
+                    {avatarInitial}
                   </Text>
-                </View>
+                ) : (
+                  <ProfileIcon width={Spacing.lg} height={Spacing.lg} fill={mutedText} />
+                )}
               </View>
+              <View style={[styles.statusDot, { borderColor: colors.background }, isDark && { backgroundColor: colors.success }]} />
             </View>
-            {/* <View style={styles.userRight}>
-              <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>
-                अंक: --
+            <View style={styles.userInfo}>
+              <Text style={[styles.greeting, { color: colors.text }]}>
+                {displayName ? `नमस्ते, ${displayName}!` : 'नमस्ते!'}
               </Text>
-              <View style={[styles.ratingBadge, { backgroundColor: colors.badgeSurface }]}>
-                <StarIcon color={colors.accent} />
-                <Text style={[styles.ratingText, { color: colors.textDark }]}>
-                  --
-                </Text>
-              </View>
-            </View> */}
+              <Text style={[styles.statusText, { color: mutedText }]}>
+                स्टेटस: <Text style={styles.statusValue}>Onboarded</Text>
+              </Text>
+            </View>
           </View>
-          <View style={styles.locationBlock}>
-            <View style={styles.locationRow}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Job Location: ${locationLabel}`}
+            accessibilityHint="काम की जगह बदलें"
+            style={styles.locationBlock}
+            activeOpacity={0.5}
+            onPress={() => navigation.navigate('EditLocation')}>
+            <View style={styles.locationHeading}>
               <Text style={[styles.locationLabel, { color: colors.textSecondary }]}>Job Location</Text>
-              <TouchableOpacity
-                activeOpacity={0.7}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                onPress={() => navigation.navigate('EditLocation')}>
-                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
-                  <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke={colors.primary} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                  <Path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" stroke={colors.primary} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                </Svg>
-              </TouchableOpacity>
+              <EditLocationIcon color={colors.primary} />
             </View>
-            <View style={styles.locationAddressRow}>
-              <LocationIcon color={colors.textBlue} strokeColor={colors.card} />
-              <Text style={[styles.locationText, { color: colors.text }]} numberOfLines={1} ellipsizeMode="tail">
-                {primaryLocation?.address || vendorLocation || 'Location not set'}
+            <View style={styles.locationRow}>
+              <LocationIcon color={colors.textBlue} strokeColor={colors.background} />
+              <Text style={[styles.locationText, { color: mutedText }]} numberOfLines={1} ellipsizeMode="tail">
+                {locationLabel}
               </Text>
             </View>
-          </View>
+          </TouchableOpacity>
         </View>
-        <View style={{ position: 'relative', }}>
-          <BlurEllipse style={{ position: 'absolute', left: -92, top: -40 }} />
-        </View>
-        {/* <BlurEllipse style={{position: 'absolute',}}/> */}
+
         {/* ── Action Section ── */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+        <View style={[styles.sectionHeader, styles.actionHeader]}>
+          <BlurEllipse
+            width={scaleFont(404)}
+            height={ACTION_GLOW_OVERHANG + scaleFont(122)}
+            cropLeft={scaleFont(244)}
+            opacity={isDark ? 0.08 : 0.36}
+            style={styles.actionGlow}
+          />
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text }]}>
             आपके लिए जरूरी कार्य
           </Text>
-          <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
+          <Text style={[styles.sectionSubtitle, { color: mutedText }]}>
             (Action for you)
           </Text>
         </View>
@@ -530,139 +472,180 @@ export function HomeScreen() {
           ref={flatListRef}
           data={ACTION_CARDS}
           horizontal
-          pagingEnabled
+          snapToInterval={ACTION_CARD_WIDTH + ACTION_INSET}
+          decelerationRate="fast"
+          disableIntervalMomentum
           showsHorizontalScrollIndicator={false}
           keyExtractor={item => item.id}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={{ viewAreaCoveragePercentThreshold: 50 }}
-          contentContainerStyle={styles.carouselContainer}
+          style={styles.actionCarousel}
+          contentContainerStyle={styles.actionSlides}
+          extraData={reduceMotion}
           renderItem={({ item }) => (
-            <View style={[styles.actionCard, { backgroundColor: colors.cardWarm }]}>
-              <View style={styles.actionCardContent}>
-                <Text style={[styles.actionTitle, { color: colors.textDark }]}>
-                  {item.title}
-                </Text>
-                <Text style={[styles.actionDesc, { color: colors.textSecondary }]}>
-                  {item.description}
-                </Text>
-                <TouchableOpacity style={styles.actionCta} activeOpacity={0.7}>
-                  <Text style={[styles.actionCtaText, { color: colors.primary }]}>{item.cta}</Text>
-                  <ChevronRight color={colors.primary} />
-                </TouchableOpacity>
-              </View>
-              <View style={[styles.actionImagePlaceholder, { backgroundColor: colors.surface }]}>
-                <Text style={{ color: colors.textMuted, fontSize: FontSizes.sm }}>Image</Text>
+            <View style={styles.actionCardSlide}>
+              <View style={styles.actionCard}>
+                <LinearGradient
+                  colors={isDark ? ['#3A3035', '#282E37'] : ['#E1CCCB', '#E8D9D2', '#E6E3D6', '#F4F1F0']}
+                  start={{ x: 0, y: 1 }}
+                  end={{ x: 1, y: 0 }}
+                  style={[StyleSheet.absoluteFill, styles.actionCardBackground]}
+                />
+                <View pointerEvents="none" style={styles.actionImage}>
+                  <Image
+                    source={actionCaregiver}
+                    style={styles.actionPortrait}
+                    resizeMode="cover"
+                    accessible={false}
+                  />
+                </View>
+                <View style={styles.actionCardContent}>
+                  <Text style={[styles.actionTitle, { color: colors.text }]}>
+                    {item.title}
+                  </Text>
+                  <Text style={[styles.actionDesc, { color: mutedText }]}>
+                    {item.description}
+                  </Text>
+                  <Breathe reduceMotion={reduceMotion} style={styles.actionCtaPulse}>
+                    <TouchableOpacity style={styles.actionCta} activeOpacity={0.7}>
+                      <Text style={[styles.actionCtaText, { color: colors.textDark }]}>{item.cta}</Text>
+                      <ChevronRight color={colors.textDark} />
+                    </TouchableOpacity>
+                  </Breathe>
+                </View>
               </View>
             </View>
           )}
         />
-
-        {/* ── Job Categories ── */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>काम के प्रकार (Job categories)</Text>
-        </View>
-        <Text style={[styles.sectionDescription, { color: colors.textMuted, marginLeft: HP, marginBottom: Spacing.sm }]}>अपनी सुविधा के अनुसार काम चुनें, अप्लाई करें</Text>
-
-        <View style={styles.jobCategoriesContainer}>
-          {(isDark ? JOB_CATEGORIES_DARK : JOB_CATEGORIES_LIGHT).map(category => (
-            <TouchableOpacity key={category.id} style={[styles.jobCategoryCard, { backgroundColor: category.bgColor }]} activeOpacity={0.8}
-              onPress={() => {
-                setJobSheetCategory({ title: category.title, subtitle: category.subtitle, categoryKey: category.categoryKey });
-                setJobSheetVisible(true);
-              }}>
-              <View style={[styles.jobCategoryIcon,]}>
-                <Image
-                  source={category.icon}
-                  style={{
-                    width: scaleFont(40),
-                    height: scaleFont(40),
-                  }}
-                />
-              </View>
-              <Text style={[styles.jobCategoryTitle, { color: colors.textMuted }]}>{category.title}</Text>
-              <Text style={[styles.jobCategorySubtitle, { color: colors.textMuted }]}>({category.subtitle})</Text>
-            </TouchableOpacity>
+        <View
+          style={styles.carouselDots}
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="Action cards"
+          accessibilityValue={{ min: 1, max: ACTION_CARDS.length, now: currentIndex + 1 }}>
+          {ACTION_CARDS.map((item, index) => (
+            <View
+              key={item.id}
+              style={[
+                styles.carouselDot,
+                { backgroundColor: index === currentIndex ? colors.textBlue : colors.dotInactive },
+                index === currentIndex && styles.carouselDotActive,
+              ]}
+            />
           ))}
         </View>
 
+        {/* ── Job Categories ── */}
+        <Reveal {...reveal}>
+        <View style={styles.sectionHeader}>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text }]}>काम के प्रकार (Job categories)</Text>
+          <Text style={[styles.sectionDescription, { color: mutedText }]}>
+            अपनी सुविधा के अनुसार काम चुनें, अप्लाई करें
+          </Text>
+        </View>
+
+        <View testID="job-categories" style={styles.jobCategoriesContainer}>
+          <View style={styles.jobCategoryRow}>
+            {JOB_CATEGORIES.map(({ icon, light, dark, ...category }) => (
+              <TouchableOpacity
+                key={category.categoryKey}
+                accessibilityRole="button"
+                style={[styles.jobCategoryCard, styles.jobCategoryTile, { backgroundColor: isDark ? dark : light }]}
+                activeOpacity={0.8}
+                onPress={() => openJobCategory(category)}>
+                <Image source={icon} style={styles.jobCategoryIcon} resizeMode="contain" accessible={false} />
+                <Text style={[styles.jobCategoryTitle, { color: mutedText }]}>{category.title}</Text>
+                <Text style={[styles.jobCategorySubtitle, { color: mutedText }]}>({category.subtitle})</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={[styles.jobCategoryCard, styles.mbmCard, isDark && styles.mbmCardDark]}
+            activeOpacity={0.8}
+            onPress={() => openJobCategory(MBM_CATEGORY)}>
+            <Image source={mbmIcon} style={styles.mbmIcon} resizeMode="contain" accessible={false} />
+            <View style={styles.mbmContent}>
+              <Text style={[styles.jobCategoryTitle, { color: mutedText }]}>
+                {MBM_CATEGORY.title} <Text style={styles.jobCategorySubtitle}>({MBM_CATEGORY.subtitle})</Text>
+              </Text>
+              <Text style={[styles.mbmDescription, { color: mutedText }]}>
+                डिलीवरी के बाद माँ और नवजात शिशु की मालिश
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        </Reveal>
+
         {/* ── Job Type Cards ── */}
-        <View style={{ marginTop: scaleFont(28), marginHorizontal: scaleFont(7) }}>
+        <Reveal {...reveal}>
+        <View style={styles.jobTypeList}>
+          <View style={styles.jobTypeDecoration} pointerEvents="none">
+            <LoginScreenBottomIcon width={scaleFont(214)} height={scaleFont(221)} />
+          </View>
           <JobTypeCard
             badgeText="24"
-            badgeSubText="Hrs"
             title="फुल-टाइम (24 घंटे) के काम"
-            subtitle="जापा / नैनी / बेबीसिटर"
-            isDark={isDark}
-            colors={colors}
             onPress={() => { setJobSheetCategory(undefined); setJobSheetHours('24-hours'); setJobSheetVisible(true); }}
           />
           <JobTypeCard
             badgeText="10"
-            badgeSubText="Hrs"
             title="पार्ट-टाइम (10 घंटे) के काम"
-            subtitle="जापा / नैनी / बेबीसिटर"
-            isDark={isDark}
-            colors={colors}
             onPress={() => { setJobSheetCategory(undefined); setJobSheetHours('10-hours'); setJobSheetVisible(true); }}
           />
         </View>
 
-        {/* ── Decorative Icon ── */}
-        <View style={styles.bottomIconContainer} pointerEvents="none">
-          <LoginScreenBottomIcon width={250} height={320} />
-        </View>
+        </Reveal>
 
         {/* ── Help Card ── */}
-        <View
-          // colors={isDark ? ['#2A1F3D', '#1F2A3D', '#1B2838', '#243447'] : ['#CB9785', '#C4888F', '#A983B9', '#8B7FBF']}
-          // start={{ x: 0, y: 0.8 }}
-          // end={{ x: 1, y: 0.2 }}
-          style={styles.helpCard}
-        >
-          {/* LEFT CONTENT */}
+        <Reveal {...reveal}>
+        <View style={styles.helpCard}>
+          <View pointerEvents="none" style={styles.helpRing} />
           <View style={styles.helpCardContent}>
             <Text style={styles.helpCardTitle}>
               क्या आपको मदद चाहिए?
             </Text>
 
             <Text style={styles.helpCardSubtitle}>
-              हमारे जॉब सलाहकार आपकी मदद करने के{`\n`}लिए तैयार हैं।
+              हमारे जॉब सलाहकार आपकी मदद करने के लिए तैयार हैं।
             </Text>
 
             <View style={styles.helpButtonsContainer}>
-              <TouchableOpacity style={[styles.helpButton, { backgroundColor: colors.accent }]}>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                  <Path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke={colors.textInverse} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+              <TouchableOpacity style={[styles.helpButton, styles.chatButton]}>
+                <Svg width={scaleFont(15)} height={scaleFont(15)} viewBox="0 0 16 16" fill="none">
+                  <Path d="M2 2h10v8H8l-3.5 3V10H2zM14 4v8h-3" stroke="#0F0202" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
                 </Svg>
-                <Text style={[styles.helpButtonText, { color: colors.textInverse }]}>
+                <Text style={[styles.helpButtonText, styles.chatButtonText]}>
                   चैट करें
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={[styles.helpButton, { backgroundColor: colors.surface }]}>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                  <Path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" stroke={colors.text} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+              <TouchableOpacity style={[styles.helpButton, styles.callButton]}>
+                <Svg width={scaleFont(15)} height={scaleFont(15)} viewBox="0 0 16 16" fill="#FFF">
+                  <Path d="M3.8 1.1c.6-.2 1.2.1 1.5.7l1.4 3c.2.5.1 1-.3 1.4L5.1 7.4a10 10 0 0 0 3.5 3.5l1.2-1.3c.4-.4.9-.5 1.4-.3l3 1.4c.6.3.9.9.7 1.5l-.6 2.1c-.2.5-.6.7-1.1.7A13 13 0 0 1 1 2.8c0-.5.2-.9.7-1.1Z" />
                 </Svg>
-                <Text style={[styles.helpButtonText, { color: colors.text }]}>
+                <Text style={styles.helpButtonText}>
                   कॉल करें
                 </Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* RIGHT IMAGE */}
-          <Image source={HelpWoman} style={styles.helpImage} resizeMode="contain" />
-
+          <Image source={HelpWoman} style={styles.helpImage} resizeMode="contain" accessible={false} />
         </View>
 
+        </Reveal>
+
         {/* ── Benefits & Services Block (as provided design) ── */}
+        <Reveal {...reveal}>
         <LinearGradient
-          colors={isDark ? ['#222', '#111'] : ['#F2F7FF', '#FCF2F0', '#FDF4F0', '#FCF4EA', '#FBEDDA']}
-          locations={[0, 0.4, 0.5, 0.6, 1]}
-          style={[styles.benefitsBlock]}>
+          testID="home-benefits"
+          colors={[isDark ? '#222' : '#F2F7FF', benefitsEnd]}
+          style={styles.benefitsBlock}>
           <View style={styles.sectionHeaderMini}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>आपके लिए खास फायदे और सुविधाएं</Text>
-            <Text style={[styles.sectionSubtitle, { color: colors.text }]}> (Benefits & Services, Just for You)</Text>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text }]}>आपके लिए खास फायदे और सुविधाएं</Text>
+            <Text style={[styles.benefitHeadingSubtitle, { color: colors.text }]}>(Benefits & Services, Just for You)</Text>
           </View>
 
           <FlatList
@@ -670,165 +653,170 @@ export function HomeScreen() {
             horizontal
             showsHorizontalScrollIndicator={false}
             keyExtractor={item => item.id}
-            snapToInterval={SW - HP * 2 + 12}
+            snapToOffsets={BENEFIT_SNAP_OFFSETS}
+            snapToEnd
             decelerationRate="fast"
-            contentContainerStyle={styles.benefitSliderContainer}
-            style={{ marginHorizontal: -HP }}
+            contentContainerStyle={styles.benefitSlides}
+            style={styles.benefitSlider}
             renderItem={({ item }) => {
+              const isReferral = item.id === 'referral';
               const content = (
                 <>
-                  {item.id === '1' && <SoftCircle size={300} style={styles.benefitOfferCircle} />}
-                  {item.image ? (
-                    <Image source={item.image} style={styles.benefitOfferImage} resizeMode="contain" />
-                  ) : (
-                    <View style={styles.benefitOfferIconWrap}>
-                      {item.icon}
-                    </View>
+                  {!isReferral && !isDark && (
+                    <SoftCircle size={scaleFont(320)} ringWidth={scaleFont(17)} style={styles.benefitOfferCircle} />
                   )}
-                  <View style={styles.benefitOfferLeft}>
-                    <Text style={[styles.benefitOfferTitle, { color: colors.text }]}>{item.title}</Text>
-                    <Text style={[styles.benefitOfferSubtitle, { color: colors.textSecondary }]}>{item.subtitle}</Text>
+                  <View style={[styles.benefitOfferLeft, !isReferral && styles.insuranceContent]}>
+                    <Text style={[styles.benefitOfferTitle, { color: offerText }]}>{item.title}</Text>
+                    <Text style={[
+                      styles.benefitOfferSubtitle,
+                      isReferral && styles.referralSubtitle,
+                      { color: isReferral ? offerText : mutedText },
+                    ]}>
+                      {item.subtitle}
+                    </Text>
                     {item.desc ? (
-                      <Text style={[styles.benefitOfferDesc, { color: colors.textSecondary }]}>{item.desc}</Text>
+                      <Text style={[styles.benefitOfferSubtitle, styles.benefitOfferDesc, { color: mutedText }]}>{item.desc}</Text>
                     ) : null}
-                    <TouchableOpacity style={[styles.benefitOfferBtn, item.btnColor ? { backgroundColor: item.btnColor } : {}]} activeOpacity={0.8}>
-                      <Text style={styles.benefitOfferBtnText}>{item.cta}</Text>
+                    <TouchableOpacity style={[styles.benefitOfferBtn, { backgroundColor: colors.textBlue }]} activeOpacity={0.8}>
+                      <Text numberOfLines={1} style={[styles.benefitOfferBtnText, { color: colors.textInverse }]}>{item.cta}</Text>
                     </TouchableOpacity>
                   </View>
+                  {item.image ? (
+                    <View pointerEvents="none" style={styles.benefitOfferImage}>
+                      <Image source={item.image} style={styles.fillImage} resizeMode="contain" accessible={false} />
+                    </View>
+                  ) : (
+                    <View pointerEvents="none" style={[styles.benefitOfferIconWrap, { backgroundColor: colors.iconCircleBackground }]}>
+                      <ReferralIcon color={colors.textBlue} />
+                    </View>
+                  )}
                 </>
               );
 
-              if (item.id === '2') {
+              if (isReferral) {
                 return (
-                  <LinearGradient colors={['#DAE4F9', '#FFFFFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.benefitOfferCard}>
+                  <LinearGradient colors={isDark ? [colors.surface, colors.cardInner] : ['#DAE4F9', '#FFFFFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.benefitOfferCard}>
                     {content}
                   </LinearGradient>
                 );
               }
 
               return (
-                <View style={[styles.benefitOfferCard, { backgroundColor: item.bgColor }]}>
+                <View style={[styles.benefitOfferCard, styles.insuranceCard, isDark && { backgroundColor: colors.surface }]}>
                   {content}
                 </View>
               );
             }}
           />
-          <View style={[styles.noticeCard, { backgroundColor: '#FFEAEA' }]}>
-            <View style={styles.noticeIconCircle}>
-              <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
-                <Path d="M12 8v4m0 4h.01M10.29 3.86l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.71-3.14l-8-14a2 2 0 0 0-3.42 0z" stroke="#FF6B6B" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="सुरक्षित और समय पर भुगतान"
+            activeOpacity={0.7}
+            style={[styles.noticeCard, isDark && { backgroundColor: colors.surface }]}
+            onPress={() => navigation.navigate('BankAccount')}>
+            {/* Android sizes a percentage-height SVG without the card's padding, so a View fills the card. */}
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <Svg
+                width="100%"
+                height="100%"
+                viewBox="0 0 345 73"
+                preserveAspectRatio="none"
+                fill={isDark ? '#FFFFFF' : '#000000'}
+                fillOpacity={0.05}>
+                <Path d="M33 0H70C75 15 65 22 51 21S20 15 33 0Z" />
+                <Circle cx={138} cy={65} r={25} />
+                <Path d="M278 73C275 57 286 47 297 47S321 57 317 73H304C310 61 302 50 296 53C293 55 293 57 288 60S282 68 282 73Z" />
               </Svg>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.noticeTitle, { color: colors.text }]}>सुरक्षित और समय पर भुगतान</Text>
-              <Text style={[styles.noticeText, { color: colors.textMuted }]}>हर महीने बिना किसी देरी के सीधे आपके बैंक खाते में आपकी मेहनत की कमाई सुरक्षित रूप से प्राप्त करें।</Text>
+            <View style={styles.noticeIconCircle}>
+              <WalletIcon width={scaleFont(17)} height={scaleFont(13)} />
             </View>
-            <ChevronRight color={colors.textMuted} />
-          </View>
-          <View style={[styles.jobsGivenCard]}>
-            <Text style={styles.jobsGivenPrefix}>MomKidCare क्यों चुनें?</Text>
-            <Text style={styles.jobsGivenNumber}>5000+</Text>
-            <Text style={styles.jobsGivenSuffix}>Jobs given</Text>
+            <View style={styles.noticeContent}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.noticeTitle, { color: colors.text }]}>सुरक्षित और समय पर भुगतान</Text>
+              <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.noticeText, { color: mutedText }]}>
+                {'हर महीने बिना किसी देरी के सीधे आपके बैंक खाते में आपकी\nमेहनत की कमाई सुरक्षित रूप से प्राप्त करें।'}
+              </Text>
+            </View>
+            <ChevronRight color={mutedText} />
+          </TouchableOpacity>
+        </LinearGradient>
+        </Reveal>
+
+        <LinearGradient
+          testID="why-momkidcare"
+          onLayout={event => setWhyTop(event.nativeEvent.layout.y)}
+          colors={isDark ? [benefitsEnd, '#151A24', colors.background] : [benefitsEnd, '#FCF4EA', '#FBEDDA']}
+          locations={[0, 0.45, 0.75]}>
+          <Animated.View style={whyMotion}>
+            <Text accessibilityRole="header" style={[styles.jobsGivenPrefix, { color: colors.text }]}>
+              Momkidcare क्यों चुनें?
+            </Text>
+            <Text style={styles.jobsGivenNumber} numberOfLines={1} adjustsFontSizeToFit>5000+</Text>
+            <View testID="why-photo" style={styles.jobsGivenPhoto}>
+              <Text style={styles.jobsGivenSuffix} numberOfLines={1} adjustsFontSizeToFit>Jobs given</Text>
+              <Image source={momWithBabyBg} style={styles.fillImage} resizeMode="contain" accessible={false} />
+            </View>
+          </Animated.View>
+          {/* Keep the blur outside the animated layer so it can sample the portrait. */}
+          <View style={styles.jobsGivenStage}>
+            <View pointerEvents="none" style={[styles.jobsGivenBase, { backgroundColor: colors.background }]} />
+            <View testID="why-glass" style={[styles.jobsGivenStats, styles.glassClip]}>
+              {/* Android's live blur redraws the window every frame, which makes every tab's scrolling lag. */}
+              {Platform.OS !== 'android' && (
+                <BlurView
+                  blurType={isDark ? 'dark' : 'light'}
+                  blurAmount={18}
+                  overlayColor="transparent"
+                  reducedTransparencyFallbackColor="#554B43"
+                  style={[StyleSheet.absoluteFill, styles.glassClip]}
+                />
+              )}
+              <LinearGradient
+                pointerEvents="none"
+                colors={isDark
+                  ? ['rgba(55,65,80,0.68)', 'rgba(39,53,72,0.86)']
+                  : ['rgba(91,74,58,0.42)', 'rgba(26,26,26,0.39)']}
+                style={StyleSheet.absoluteFill}
+              />
+              {WHY_STATS.map(({ label, icon }, index) => (
+                <View key={label} style={styles.jobsStatRow}>
+                  <View style={[styles.jobsStatIcon, isDark && { backgroundColor: colors.surface }]}>{icon}</View>
+                  <View style={[styles.jobsStatLabel, index < WHY_STATS.length - 1 && styles.jobsStatDivider]}>
+                    <Text style={styles.jobsStatText}>{label}</Text>
+                  </View>
+                </View>
+              ))}
+              <Text style={styles.jobsStatDescription}>
+                हमारा अत्याधुनिक प्लेटफॉर्म बेहद सुरक्षित और प्रमाणित केयरगिविंग सेवाएं प्रदान करता है। यह बेहतरीन पेशेवर मानकों के साथ काम करता है, जिससे एक ऐसा संतुलित और सुरक्षित माहौल बनता है जहाँ हर परिवार बेफिक्र रह सके।
+              </Text>
+            </View>
           </View>
         </LinearGradient>
 
-        {/* ── "Why MomKidCare" card — image + stats ── */}
-        <View style={styles.jobsGivenOverlay}>
-          <Image source={momWithBabyBg} style={styles.jobsGivenBgImage} resizeMode="contain" />
-          <View style={styles.jobsGivenStats}>
-            {/* Layer 1: Blur */}
-            <BlurView
-              blurType="light"
-              blurAmount={30}
-              reducedTransparencyFallbackColor="rgba(26, 26, 26, 0.8)"
-              style={StyleSheet.absoluteFill}
-            />
-            {/* Layer 2: Gradient overlay */}
-            <LinearGradient
-              colors={['rgba(91,74,58,0.5)', 'rgba(26,26,26,0.7)']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={StyleSheet.absoluteFill}
-            />
-            {/* Layer 3: Content */}
-            <View style={styles.jobsStatRow}>
-              <View style={styles.jobsStatIconCircle}>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                  <Path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="#FFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                  <Circle cx={9} cy={7} r={4} stroke="#FFF" strokeWidth={2} />
-                  <Path d="M23 21v-2a4 4 0 0 0-3-3.87" stroke="#FFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                  <Path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="#FFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                </Svg>
-              </View>
-              <Text style={styles.jobsStatText}>महिलाओं के लिए, महिलाओं द्वारा</Text>
-            </View>
-            <View style={styles.jobsStatRow}>
-              <View style={styles.jobsStatIconCircle}>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="#FFF">
-                  <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2Z" />
-                </Svg>
-              </View>
-              <Text style={styles.jobsStatText}>100% सुरक्षित व वेरीफाइड जॉब्स</Text>
-            </View>
-            <View style={styles.jobsStatRow}>
-              <View style={styles.jobsStatIconCircle}>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                  <Circle cx={12} cy={12} r={10} stroke="#FFF" strokeWidth={2} />
-                  <Circle cx={12} cy={12} r={3} fill="#FFF" />
-                </Svg>
-              </View>
-              <Text style={styles.jobsStatText}>10000+ Client Served in NCR</Text>
-            </View>
-            {/* Description */}
-            <Text style={styles.jobsStatDescription}>
-              हमारा अत्याधुनिक प्लेटफॉर्म बेहद सुरक्षित और प्रमाणित केयरगिविंग सेवाएं प्रदान करता है। यह बेहतरीन पेशेवर मानकों के साथ काम करता है, जिससे एक ऐसा संतुलित और सुरक्षित माहौल बनता है जहाँ हर परिवार बेफिक्र रह सके।
-            </Text>
-          </View>
-        </View>
-
         {/* ── FAQ Section ── */}
         <View style={styles.faqSection}>
-          <View style={[styles.faqCard, { backgroundColor: '#ECF4FB' }]}>
-            <Image source={pencilImage} style={styles.faqBgImage} resizeMode="contain" />
-            <View style={styles.faqContent}>
-              <Text style={[styles.sectionTitle, styles.faqTitle, { color: colors.textBlue }]}>अक्सर पूछे जाने वाले प्रश्न</Text>
-              {[
-                {
-                  q: 'मुझे सैलरी कैसे और कब मिलेगी?',
-                  a: 'पहले महीने की सैलरी आपको हमारे माध्यम से आपके बैंक अकाउंट में ट्रांसफर की जाएगी। इसके बाद, दूसरे महीने से आपकी सैलरी सीधे क्लाइंट द्वारा दी जाएगी, जो बैंक ट्रांसफर या कैश के रूप में हो सकती है।',
-                },
-                {
-                  q: 'क्या मैं पार्ट-टाइम काम कर सकती हूँ?',
-                  a: 'हाँ, आप पार्ट-टाइम काम कर सकती हैं। हमारे पास 8 घंटे, 10 घंटे और 24 घंटे (फुल-टाइम/लाइव-इन) काम के विकल्प उपलब्ध हैं। इसके अलावा, मदर-बेबी मसाज के लिए 2 घंटे का काम भी उपलब्ध है। आप अपनी सुविधा और अनुभव के अनुसार इनमें से कोई भी विकल्प चुन सकती हैं।',
-                },
-                {
-                  q: 'क्या मुझे अपने आसपास काम मिलेगा?',
-                  a: 'हाँ, आपको अपने आसपास काम मिल सकता है। यदि आप 24 घंटे (लाइव-इन) काम चाहती हैं, तो 1–2 दिनों में काम मिल सकता है। यदि आप 10 घंटे का काम 5–6 किमी के अंदर करना चाहती हैं, तो 2–3 दिनों में काम दिलाने की कोशिश की जाती है। बेहतर रिजल्ट के लिए लोकेशन और उपलब्धता थोड़ी फ्लेक्सिबल रखें।',
-                },
-                {
-                  q: 'अगर मुझे जॉब पसंद न आए या कोई इमरजेंसी की स्थिति बन जाए तो मुझे क्या करना चाहिए?',
-                  a: 'अगर जॉब पसंद न आए या क्लाइंट के साथ कोई समस्या हो, तो चिंता न करें। जॉब शुरू होने से पहले इंटरव्यू कराया जाता है ताकि दोनों एक-दूसरे को समझ सकें। जॉब के दौरान कोई समस्या आने पर आप तुरंत MomKidCare टीम से संपर्क कर सकती हैं। किसी भी इमरजेंसी या पारिवारिक स्थिति में हम आपकी पूरी मदद करते हैं और सुरक्षित व सही काम दिलाने की कोशिश करते हैं।',
-                },
-              ].map((item, index, arr) => (
-                <FaqItem
-                  key={index}
-                  item={item}
-                  index={index}
-                  isLast={index === arr.length - 1}
-                  isExpanded={expandedFaq === index}
-                  onToggle={() => toggleFaq(index)}
-                  colors={colors}
-                />
-              ))}
-            </View>
+          <View pointerEvents="none" style={styles.faqDecorIcon}>
+            <MKCLogoIconBlue width={scaleFont(104)} height={scaleFont(104)} />
           </View>
-
-          {/* Decorative icon */}
-          <View style={styles.faqDecorIcon}>
-            <LoginScreenBottomIcon width={180} height={230} />
+          <View style={[styles.faqCard, isDark && { backgroundColor: colors.surface }]}>
+            <View pointerEvents="none" style={styles.faqIllustration}>
+              <Image source={pencilImage} style={styles.fillImage} resizeMode="contain" accessible={false} />
+            </View>
+            <Text accessibilityRole="header" style={[styles.faqTitle, isDark && { color: colors.primary }]}>
+              अक्सर पूछे जाने वाले प्रश्न
+            </Text>
+            {FAQS.map((item, index) => (
+              <FaqItem
+                key={item.q}
+                item={item}
+                isExpanded={expandedFaq === index}
+                reduceMotion={reduceMotion}
+                onToggle={() => toggleFaq(index)}
+              />
+            ))}
           </View>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
 
       {Platform.OS === 'ios' && (
         <View style={[styles.statusBarOverlay, { height: insets.top }]}>
@@ -857,13 +845,21 @@ export function HomeScreen() {
         visible={jobSheetVisible}
         hoursType={jobSheetHours}
         jobCategory={jobSheetCategory}
-        vendorAddress={primaryLocation?.address || vendorLocation || ''}
+        vendorAddress={address || ''}
         onClose={() => { setJobSheetVisible(false); setJobSheetCategory(undefined); }}
       />
 
     </View>
   );
 }
+
+const SECTION_HEADING = {
+  ...Typography.h2,
+  fontSize: FontSizes.subtitle,
+  lineHeight: scaleLineHeight(24),
+};
+const BOLD_BODY = { ...Typography.body, fontWeight: '700' } as const;
+const BOLD_CAPTION = { ...Typography.caption, fontWeight: '700' } as const;
 
 const styles = StyleSheet.create({
   container: {
@@ -876,152 +872,116 @@ const styles = StyleSheet.create({
     right: 0,
     overflow: 'hidden',
   },
-  scrollContent: {
-    paddingBottom: 100,
-  },
-
   /* ── Header ── */
-  headerWrapper: {
-    zIndex: 10,
-    marginBottom: SECTION_GAP,
-  },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    paddingHorizontal: HP,
-    paddingTop: 12,
-    paddingBottom: 12,
+    paddingHorizontal: HEADER_INSET,
+    paddingTop: Spacing.xs,
+    marginBottom: Spacing.xl + Spacing.xs,
   },
-  headerShadow: {},
+  headerLogo: {
+    marginTop: scaleFont(12),
+  },
+  darkHeaderLogo: {
+    marginTop: Spacing.xs,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    backgroundColor: '#F2F7FF',
+    borderRadius: BorderRadius.sm,
+  },
   logoIconOverlap: {
     position: 'absolute',
-    left: -74,
-    top: 28,
-    zIndex: 1,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  themeSwitch: {
-    transform: [{ scaleX: 0.85 }, { scaleY: 0.85 }],
+    left: -scaleFont(64),
+    top: Spacing.lg,
   },
   iconButton: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
+    marginRight: -scaleFont(14),
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  bellBadge: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 8,
-    height: 8,
-    borderRadius: BorderRadius.xs,
   },
 
   /* ── User Card ── */
   userCard: {
-    paddingHorizontal: HP,
-    borderRadius: BorderRadius.xl,
+    paddingHorizontal: HEADER_INSET,
+    zIndex: 1,
   },
   userCardTop: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  userLeft: {
-    flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
-    zIndex: 10
+    gap: scaleFont(10),
   },
   avatar: {
+    width: Math.round(SW * 52 / 390),
+    aspectRatio: 1,
     borderRadius: BorderRadius.md,
-    padding: 4,
+    backgroundColor: '#CDE3F9',
     alignItems: 'center',
     justifyContent: 'center',
   },
-
+  avatarCircle: {
+    width: scaleFont(38),
+    aspectRatio: 1,
+    borderRadius: BorderRadius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   avatarText: {
-    width: 40,
-    height: 40,
-    borderRadius: BorderRadius.xxl,
-    overflow: 'hidden',
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    lineHeight: 40,
-    fontSize: FontSizes.title,
-    fontFamily: 'GolosText-Bold',
+    ...Typography.h3,
     fontWeight: '700',
+  },
+  statusDot: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: scaleFont(14),
+    aspectRatio: 1,
+    borderRadius: BorderRadius.pill,
+    borderWidth: 2,
+    backgroundColor: '#6DD400',
   },
   userInfo: {
-    marginLeft: 12,
     flex: 1,
+    paddingTop: scaleFont(5),
   },
   greeting: {
-    fontSize: FontSizes.title,
-    fontFamily: 'NotoSansDevanagari-SemiBold',
-    fontWeight: '700',
-    lineHeight: scaleLineHeight(26),
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
+    ...Typography.h2,
+    fontWeight: '600',
+    lineHeight: scaleLineHeight(27),
   },
   statusText: {
-    fontSize: FontSizes.caption,
-    fontFamily: 'GolosText-Medium',
+    ...Typography.body,
+    lineHeight: scaleLineHeight(21),
   },
-  userRight: {
-    alignItems: 'flex-end',
-    gap: 6,
-  },
-  scoreLabel: {
-    fontSize: FontSizes.caption,
-    fontFamily: 'NotoSansDevanagari-Medium',
-  },
-  ratingBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.sm,
-    gap: 4,
-  },
-  ratingText: {
-    fontSize: FontSizes.caption,
-    fontFamily: 'GolosText-SemiBold',
-    fontWeight: '600',
+  statusValue: {
+    fontSize: FontSizes.sm,
   },
   locationBlock: {
-    marginTop: 12,
-    gap: 4,
+    minHeight: LOCATION_ROW_MIN_HEIGHT,
+    paddingTop: scaleFont(12),
+    gap: Spacing.xs,
   },
-  locationRow: {
+  locationHeading: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   locationLabel: {
-    fontSize: FontSizes.caption,
-    fontFamily: 'GolosText-SemiBold',
-    fontWeight: '600',
-    letterSpacing: 0.3,
+    ...BOLD_BODY,
     textTransform: 'uppercase',
+    letterSpacing: 0.3,
   },
-  locationAddressRow: {
+  locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    paddingLeft: scaleFont(3),
+    gap: scaleFont(6),
   },
   locationText: {
-    fontSize: FontSizes.caption,
-    fontFamily: 'GolosText-Medium',
+    ...Typography.body,
     flex: 1,
   },
 
@@ -1029,88 +989,140 @@ const styles = StyleSheet.create({
   sectionHeader: {
     paddingHorizontal: HP,
     marginTop: SECTION_GAP,
+    marginBottom: SECTION_CONTENT_GAP,
+    gap: Spacing.xs,
   },
-  sectionTitle: {
-    fontSize: FontSizes.subtitle,
-    fontFamily: 'NotoSansDevanagari-SemiBold',
-    fontWeight: '700',
-  },
+  sectionTitle: SECTION_HEADING,
   sectionSubtitle: {
-    fontSize: FontSizes.subtitle,
-    fontFamily: 'GolosText-Regular',
+    ...BOLD_BODY,
+    lineHeight: scaleLineHeight(18),
   },
 
   /* ── Action Cards ── */
-  carouselContainer: {
-    paddingHorizontal: HP,
-    gap: Spacing.md,
+  actionHeader: {
+    paddingLeft: ACTION_INSET,
+    paddingRight: ACTION_INSET + ACTION_IMAGE_WIDTH - Spacing.sm,
+    marginTop: Spacing.xl,
+    marginBottom: Spacing.sm,
+    gap: 0,
+  },
+  actionGlow: {
+    position: 'absolute',
+    left: 0,
+    top: -ACTION_GLOW_OVERHANG,
+    overflow: 'hidden',
+    zIndex: -1,
+  },
+  actionCarousel: {
+    // Reserve the photo overhang inside the list without adding a gap above the card.
+    marginTop: -ACTION_IMAGE_OVERHANG,
+  },
+  actionSlides: {
+    paddingHorizontal: ACTION_INSET,
+    gap: ACTION_INSET,
+  },
+  actionCardSlide: {
+    width: ACTION_CARD_WIDTH,
+    paddingTop: ACTION_IMAGE_OVERHANG,
   },
   actionCard: {
-    padding: Spacing.md,
-    borderRadius: BorderRadius.xl,
-    width: SW - HP * 2,
-    flexDirection: 'row',
-    alignItems: 'center',
+    minHeight: ACTION_CARD_HEIGHT,
+    justifyContent: 'center',
+    paddingVertical: scaleFont(18),
+    paddingLeft: scaleFont(14),
+  },
+  actionCardBackground: {
+    borderRadius: Spacing.lg,
   },
   actionCardContent: {
-    flex: 1,
+    width: ACTION_CARD_WIDTH - ACTION_IMAGE_WIDTH,
   },
   actionTitle: {
-    fontSize: FontSizes.title,
-    fontWeight: 'bold',
+    ...SECTION_HEADING,
+    letterSpacing: -0.4,
     marginBottom: Spacing.xs,
   },
   actionDesc: {
-    fontSize: FontSizes.sm,
-    lineHeight: 18,
+    ...Typography.caption,
+    fontWeight: '500',
+    letterSpacing: -0.25,
     marginBottom: Spacing.lg,
   },
   actionCta: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: Spacing.xs,
+    minHeight: scaleFont(38),
+    paddingRight: Spacing.sm,
   },
-  actionCtaText: {
-    fontSize: FontSizes.body,
-    fontWeight: '600',
-    marginRight: Spacing.xs,
+  actionCtaText: {...BOLD_BODY, fontSize: FontSizes.subtitle},
+  actionImage: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: ACTION_IMAGE_WIDTH,
+    height: ACTION_IMAGE_HEIGHT,
+    overflow: 'hidden',
+    borderBottomRightRadius: Spacing.lg,
   },
-  actionImagePlaceholder: {
-    width: 80,
-    height: 80,
-    borderRadius: BorderRadius.lg,
-    justifyContent: 'center',
+  actionPortrait: {
+    // Anchor the transparent left edge so the caregiver's arm isn't cropped against the copy.
+    width: ACTION_IMAGE_HEIGHT * 444 / 552,
+    height: '100%',
+    alignSelf: 'flex-start',
+  },
+  fillImage: {
+    width: '100%',
+    height: '100%',
+  },
+  carouselDots: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginLeft: Spacing.md,
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    marginTop: SECTION_CONTENT_GAP,
+  },
+  carouselDot: {
+    width: scaleFont(6),
+    height: scaleFont(6),
+    borderRadius: BorderRadius.xs,
+  },
+  carouselDotActive: {
+    width: scaleFont(9),
+    height: scaleFont(9),
+    borderRadius: BorderRadius.sm,
   },
   sectionDescription: {
-    fontSize: FontSizes.caption,
-    color: Colors.light.textMuted,
+    fontFamily: 'NotoSansDevanagari-Regular',
+    fontSize: FontSizes.body,
+    lineHeight: scaleLineHeight(20),
   },
   jobCategoriesContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    gap: CATEGORY_GAP,
     paddingHorizontal: HP,
-    marginTop: Spacing.lg,
   },
-
+  jobCategoryRow: {
+    flexDirection: 'row',
+    gap: CATEGORY_GAP,
+  },
   jobCategoryCard: {
-    width: (SW - HP * 2 - HP * 2) / 4,
+    minHeight: scaleFont(95),
     alignItems: 'center',
-    paddingBottom: 3,
+    paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.md,
   },
-  jobCategoryIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: BorderRadius.lg,
+  jobCategoryTile: {
+    flex: 1,
     justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 0,
+  },
+  jobCategoryIcon: {
+    width: scaleFont(40),
+    height: scaleFont(40),
+    marginBottom: Spacing.sm,
   },
   jobCategoryTitle: {
-    fontSize: FontSizes.sm,
-    fontFamily: 'NotoSansDevanagari-SemiBold',
-    fontWeight: '600',
+    ...BOLD_CAPTION,
     textAlign: 'center',
     lineHeight: scaleLineHeight(16),
   },
@@ -1121,394 +1133,411 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: scaleLineHeight(16),
   },
+  mbmCard: {
+    flexDirection: 'row',
+    backgroundColor: '#F0F6F0',
+    paddingHorizontal: CATEGORY_GAP,
+    gap: scaleFont(12),
+  },
+  mbmCardDark: {
+    backgroundColor: '#192D24',
+  },
+  mbmIcon: {
+    width: scaleFont(55),
+    height: scaleFont(53),
+  },
+  mbmContent: {
+    flex: 1,
+    alignItems: 'flex-start',
+    gap: Spacing.xs,
+  },
+  mbmDescription: {
+    fontSize: FontSizes.sm,
+    fontFamily: 'NotoSansDevanagari-Medium',
+    lineHeight: scaleLineHeight(16),
+  },
+  jobTypeList: {
+    paddingHorizontal: HP + Spacing.sm,
+    marginTop: Spacing.xl + Spacing.sm,
+    gap: scaleFont(14),
+  },
+  jobTypeDecoration: {
+    position: 'absolute',
+    right: 0,
+    top: Spacing.xl,
+    width: scaleFont(184),
+    overflow: 'hidden',
+  },
   jobTypeCard: {
-    marginHorizontal: HP,
-    marginBottom: Spacing.md,
-    padding: 6,
-    borderRadius: BorderRadius.xl,
+    padding: Spacing.xs,
+    borderRadius: BorderRadius.button,
     borderWidth: 1,
-    shadowColor: '#0000000F',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 3,
+    borderColor: '#A0CAFA',
   },
   jobTypeInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: Spacing.sm,
+    paddingVertical: scaleFont(12),
+    paddingLeft: Spacing.md,
+    paddingRight: Spacing.xl,
     borderRadius: BorderRadius.lg,
-    overflow: 'hidden',
-    shadowColor: '#0000000F',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 3,
+    backgroundColor: 'rgba(160,202,250,0.7)',
   },
   jobTypeWaveContainer: {
-    position: 'absolute',
-    right: 55,
-    top: '90%',
-    marginTop: -18,
-    opacity: 1,
+    width: scaleFont(37),
+    height: scaleFont(23),
+    transform: [{ translateX: -Spacing.md }],
   },
-  jobTypeLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  jobTypeSecondWave: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+  },
+  jobTypeText: {
+    flex: 1,
+    gap: scaleFont(2),
   },
   jobTypeBadge: {
-    width: scaleFont(40),
-    height: scaleFont(40),
+    width: scaleFont(38),
+    minHeight: scaleFont(38),
     borderRadius: scaleFont(5),
-    marginRight: Spacing.md,
+    marginRight: scaleFont(18),
     justifyContent: 'center',
     alignItems: 'center',
   },
   jobTypeBadgeText: {
-    fontSize: FontSizes.sm,
-    fontWeight: '700',
+    ...BOLD_CAPTION,
+    lineHeight: scaleLineHeight(14),
+    textAlign: 'center',
   },
-  jobTypeBadgeSubText: {
-    fontSize: FontSizes.sm,
-    marginTop: -4,
-    fontWeight: '700',
-  },
-  jobTypeTitle: {
-    fontSize: FontSizes.caption,
-    fontWeight: '600',
-  },
+  jobTypeTitle: BOLD_BODY,
   jobTypeSubtitle: {
-    fontSize: FontSizes.sm,
+    ...Typography.notoSubheading5,
+    lineHeight: scaleLineHeight(16),
   },
   helpCard: {
     backgroundColor: '#0F182B',
+    marginTop: SECTION_GAP,
     marginHorizontal: HP,
-    borderRadius: BorderRadius.xxl,
-    paddingLeft: Spacing.lg,
-    paddingTop: Spacing.lg,
-    paddingBottom: Spacing.lg,
-    paddingRight: 0,
+    borderRadius: BorderRadius.lg,
+    paddingLeft: scaleFont(21),
+    paddingRight: scaleFont(13),
+    paddingVertical: Spacing.hp,
     flexDirection: 'row',
     alignItems: 'center',
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    shadowOffset: { width: 2, height: 2 },
-    elevation: 10,
-    marginTop: -80,
-    zIndex: 2
+    overflow: 'hidden',
+  },
+  helpRing: {
+    position: 'absolute',
+    right: -scaleFont(45),
+    bottom: -scaleFont(40),
+    width: scaleFont(96),
+    height: scaleFont(96),
+    borderRadius: scaleFont(48),
+    borderWidth: Spacing.md,
+    borderColor: 'rgba(255,255,255,0.1)',
   },
   helpCardContent: {
     flex: 1,
-    zIndex: 1,
   },
   helpImage: {
-    width: 130 * 0.85,
-    height: 130,
+    width: scaleFont(98),
+    height: scaleFont(123),
   },
   helpCardTitle: {
-    fontSize: FontSizes.subtitle,
-    fontWeight: 'bold',
-    marginBottom: Spacing.xs,
+    ...SECTION_HEADING,
+    marginBottom: scaleFont(12),
     color: '#FFF',
-    fontFamily: 'NotoSansDevanagari-Bold',
   },
   helpCardSubtitle: {
-    fontSize: FontSizes.sm,
-    lineHeight: 18,
-    marginBottom: Spacing.lg,
-    color: 'rgba(255,255,255,0.9)',
     fontFamily: 'NotoSansDevanagari-Regular',
+    fontSize: FontSizes.body,
+    lineHeight: scaleLineHeight(18),
+    marginBottom: SECTION_CONTENT_GAP,
+    color: 'rgba(255,255,255,0.65)',
   },
   helpButtonsContainer: {
     flexDirection: 'row',
-    gap: Spacing.md,
+    gap: scaleFont(14),
   },
   helpButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    borderRadius: BorderRadius.sm,
+    justifyContent: 'center',
+    gap: scaleFont(6),
+    minHeight: scaleFont(40),
+    paddingHorizontal: Spacing.xs,
+    borderRadius: scaleFont(8),
+  },
+  chatButton: {
+    backgroundColor: '#F7B500',
+  },
+  callButton: {
+    backgroundColor: '#273041',
   },
   helpButtonText: {
-    fontSize: FontSizes.sm,
-    fontWeight: '600',
+    ...BOLD_BODY,
+    color: '#FFFFFF',
+    flexShrink: 1,
   },
-  bottomIconContainer: {
-    alignSelf: 'flex-end',
-    marginRight: -45,
-    marginTop: -225,
-    marginBottom: 20,
+  chatButtonText: {
+    color: '#0F0202',
   },
-  bottomIconContainerLeft: {
-    alignSelf: 'flex-start',
-    marginLeft: -75,
-    marginTop: -180,
-    marginBottom: 20,
-    zIndex: 1
-  },
-
   benefitsBlock: {
-    marginTop: SECTION_GAP + 28,
-    paddingTop: Spacing.md,
+    marginTop: SECTION_GAP,
+    paddingTop: Spacing.xxl + Spacing.md,
+    paddingBottom: SECTION_GAP,
     paddingHorizontal: HP,
-    paddingBottom: 260,
   },
   sectionHeaderMini: {
-    marginTop: SECTION_GAP,
-    marginBottom: Spacing.xxl,
-    textAlign: 'center',
-    flexDirection: 'column',
+    marginBottom: Spacing.xl,
+    gap: Spacing.xs,
     alignItems: 'center',
   },
-  benefitSliderContainer: {
-    gap: 12,
-    paddingHorizontal: HP,
+  benefitHeadingSubtitle: {
+    ...BOLD_CAPTION,
+    lineHeight: scaleLineHeight(16),
+    textAlign: 'center',
+  },
+  benefitSlider: {
+    marginHorizontal: -HP,
+  },
+  benefitSlides: {
+    paddingHorizontal: scaleFont(22),
+    gap: BENEFIT_GAP,
   },
   benefitOfferCard: {
-    borderRadius: BorderRadius.xl,
-    padding: 16,
-    minHeight: 180,
-    width: SW - HP * 2,
+    borderRadius: Spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: Spacing.lg,
+    minHeight: Math.round(CARD_WIDTH / 2),
+    width: CARD_WIDTH,
     overflow: 'hidden',
-    position: 'relative',
+  },
+  insuranceCard: {
+    paddingLeft: scaleFont(22),
+    backgroundColor: '#E3EDFC',
   },
   benefitOfferCircle: {
     position: 'absolute',
-    right: -160,
-    top: -60,
+    right: -scaleFont(182),
+    top: -scaleFont(125),
   },
   benefitOfferLeft: {
     flex: 1,
-    zIndex: 2,
-    paddingRight: 80,
+    paddingVertical: scaleFont(14),
+  },
+  insuranceContent: {
+    paddingTop: scaleFont(22),
   },
   benefitOfferIconWrap: {
-    position: 'absolute',
-    right: 16,
-    bottom: 20,
-    zIndex: 1,
-  },
-  benefitOfferTitle: {
-    fontSize: FontSizes.title,
-    fontFamily: 'NotoSansDevanagari-Bold',
-    fontWeight: '700',
-    lineHeight: scaleLineHeight(28),
-  },
-  benefitOfferSubtitle: {
-    marginTop: 4,
-    fontSize: FontSizes.sm2,
-    fontFamily: 'NotoSansDevanagari-Regular',
-    lineHeight: scaleLineHeight(18),
-  },
-  benefitOfferDesc: {
-    marginTop: 8,
-    fontSize: FontSizes.sm2,
-    fontFamily: 'NotoSansDevanagari-Regular',
-    lineHeight: scaleLineHeight(18),
-  },
-  benefitOfferBtn: {
-    marginTop: 14,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: BorderRadius.sm,
-    backgroundColor: '#E07A2F',
-  },
-  benefitOfferBtnText: {
-    fontSize: FontSizes.sm2,
-    fontFamily: 'GolosText-SemiBold',
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  benefitOfferImage: {
-    width: 140,
-    height: 160,
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    zIndex: 1,
-  },
-  badge67Wrap: {
-    alignItems: 'flex-end',
-    marginTop: -8,
-    marginBottom: -4,
-    zIndex: 3,
-  },
-  badge67: {
-    width: 34,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#E169FF',
+    width: scaleFont(60),
+    aspectRatio: 1,
+    borderRadius: BorderRadius.pill,
+    marginRight: Spacing.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  benefitOfferTitle: {
+    ...SECTION_HEADING,
+    lineHeight: scaleLineHeight(21),
+    letterSpacing: -0.5,
+  },
+  benefitOfferSubtitle: {
+    ...Typography.caption,
+    lineHeight: scaleLineHeight(17),
+    letterSpacing: -0.6,
+  },
+  referralSubtitle: {
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.xs,
+    letterSpacing: 0.17,
+  },
+  benefitOfferDesc: {
+    marginTop: scaleFont(10),
+  },
+  benefitOfferBtn: {
+    marginTop: scaleFont(6),
+    alignSelf: 'flex-start',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: Math.round(CARD_WIDTH * 96 / 300),
+    minHeight: scaleFont(36),
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: scaleFont(14),
+    borderRadius: scaleFont(8),
+  },
+  // No negative letterSpacing here: Android under-measures it and wraps the label.
+  benefitOfferBtnText: {
+    ...BOLD_CAPTION,
+    fontSize: FontSizes.sm,
+    lineHeight: scaleLineHeight(17),
+  },
+  benefitOfferImage: {
+    width: CARD_WIDTH * 122 / 300,
+    aspectRatio: 305 / 310,
+    alignSelf: 'flex-end',
+    overflow: 'hidden',
+  },
+  // Spacing and sizes follow the reference's .pay-strip.
   noticeCard: {
-    marginTop: Spacing.xxl,
+    marginTop: scaleFont(26),
+    alignSelf: 'center',
+    width: Math.round(SW * 345 / 390),
+    backgroundColor: '#FFEAEA',
     borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 14,
+    paddingVertical: scaleFont(13),
+    paddingLeft: scaleFont(10),
+    paddingRight: scaleFont(12),
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: SECTION_GAP + 28,
+    gap: scaleFont(12),
+    overflow: 'hidden',
   },
   noticeIconCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: scaleFont(34),
+    height: scaleFont(34),
+    borderRadius: scaleFont(17),
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  noticeTitle: {
-    fontSize: FontSizes.body,
-    fontFamily: 'NotoSansDevanagari-SemiBold',
-    fontWeight: '700',
+  noticeContent: {
+    flex: 1,
+    gap: scaleFont(2),
   },
+  // No negative letterSpacing: Android mis-measures it and it cramps Devanagari.
+  noticeTitle: BOLD_BODY,
   noticeText: {
-    fontSize: FontSizes.sm,
-    marginTop: 2,
-    lineHeight: 15,
-    fontFamily: 'NotoSansDevanagari-Regular',
-  },
-  jobsGivenCard: {
-    borderRadius: BorderRadius.xl,
-    padding: 12,
-    zIndex: 1,
-  },
-  jobsGivenOverlay: {
-    marginHorizontal: HP,
-    marginTop: -294,
-    height: 500,
-    borderRadius: BorderRadius.xl,
-    overflow: 'hidden',
-    zIndex: 999
-  },
-  jobsGivenBgImage: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: SW - 1,
-    height: (SW - 1) * 0.85,
+    ...Typography.caption,
+    lineHeight: scaleLineHeight(17),
   },
   jobsGivenPrefix: {
-    fontSize: FontSizes.subtitle,
-    fontFamily: 'GolosText-SemiBold',
-    fontWeight: '700',
-    color: '#333',
+    ...SECTION_HEADING,
+    marginHorizontal: scaleFont(39),
+    lineHeight: scaleLineHeight(21),
   },
   jobsGivenNumber: {
-    marginTop: 6,
-    fontSize: FontSizes.display1,
-    lineHeight: scaleLineHeight(60),
-    fontFamily: 'GolosText-Bold',
-    fontWeight: '800',
+    marginLeft: scaleFont(33),
+    marginTop: -Spacing.sm,
+    marginBottom: -scaleFont(10),
+    fontSize: scaleFont(78),
+    lineHeight: scaleLineHeight(80),
+    fontWeight: '700',
+    includeFontPadding: false,
+    letterSpacing: -scaleFont(2),
     color: '#D6D6D6',
+  },
+  jobsGivenPhoto: {
+    width: '99%',
+    aspectRatio: 2000 / 1333,
+    overflow: 'hidden',
   },
   jobsGivenSuffix: {
-    fontSize: FontSizes.display2,
-    lineHeight: scaleLineHeight(36),
-    fontFamily: 'GolosText-SemiBold',
+    // Anchor the final "n" behind the hairline regardless of the system font's width.
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: '57.5%',
+    paddingBottom: Spacing.xs,
+    textAlign: 'right',
+    fontSize: scaleFont(38),
+    lineHeight: scaleLineHeight(44),
+    letterSpacing: 0.5,
     fontWeight: '700',
+    includeFontPadding: false,
     color: '#D6D6D6',
   },
-  jobsGivenStats: {
+  jobsGivenStage: {
+    // Only the glass overlaps the bottom of the photo, never the preceding section.
+    marginTop: -Spacing.xl,
+    paddingHorizontal: WHY_INSET,
+  },
+  jobsGivenBase: {
     position: 'absolute',
-    left: 10,
-    right: 10,
-    bottom: 10,
-    borderRadius: BorderRadius.lg,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    gap: 10,
+    left: 0,
+    right: 0,
+    top: '50%',
+    bottom: 0,
+  },
+  glassClip: {
+    borderRadius: Spacing.lg,
     overflow: 'hidden',
+  },
+  jobsGivenStats: {
+    paddingHorizontal: scaleFont(30),
+    paddingVertical: Spacing.xl,
   },
   jobsStatRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: scaleFont(14),
   },
-  jobsStatIconCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+  jobsStatIcon: {
+    width: scaleFont(35),
+    height: scaleFont(35),
+    borderRadius: BorderRadius.sm,
+    backgroundColor: '#8F7D6F',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  jobsStatLabel: {
+    flex: 1,
+    paddingVertical: scaleFont(10),
+  },
+  jobsStatDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(0,0,0,0.14)',
+  },
   jobsStatText: {
+    ...BOLD_BODY,
+    color: '#FFFFFF',
+  },
+  jobsStatDescription: {
+    marginTop: Spacing.lg,
     color: '#FFFFFF',
     fontSize: FontSizes.body,
     fontFamily: 'NotoSansDevanagari-Medium',
-    flex: 1,
-    lineHeight: scaleLineHeight(20),
-  },
-  jobsStatDescription: {
-    color: 'rgba(255,255,255,0.85)',
-    fontSize: FontSizes.body,
-    fontFamily: 'NotoSansDevanagari-Regular',
-    lineHeight: scaleLineHeight(19),
+    lineHeight: scaleLineHeight(22),
     textAlign: 'center',
   },
 
   /* ── FAQ Section ── */
   faqSection: {
-    paddingHorizontal: HP,
-    marginTop: SECTION_GAP + 80,
-    marginBottom: HP,
-  },
-  faqBgImage: {
-    position: 'absolute',
-    right: 6,
-    bottom: 10,
-    width: SW * 0.75,
-    height: SW * 0.4,
-    opacity: 1,
-    zIndex: 1,
-  },
-  faqCard: {
-    marginTop: 14,
-    borderRadius: BorderRadius.xl,
-    overflow: 'hidden',
-    paddingHorizontal: HP,
-    paddingVertical: 20,
-  },
-  faqContent: {
-    zIndex: 2,
-  },
-  faqTitle: {
-    marginBottom: 8,
-  },
-  faqItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    gap: 12,
-  },
-  faqQuestion: {
-    flex: 1,
-    fontSize: FontSizes.body,
-    fontFamily: 'NotoSansDevanagari-SemiBold',
-    fontWeight: '700',
-    lineHeight: 22,
-  },
-  faqAnswer: {
-    fontSize: FontSizes.sm,
-    fontFamily: 'NotoSansDevanagari-Regular',
-    lineHeight: 20,
-    paddingBottom: 12,
-  },
-  faqDivider: {
-    height: StyleSheet.hairlineWidth,
+    marginTop: SECTION_GAP,
+    paddingHorizontal: HP / 2,
   },
   faqDecorIcon: {
-    alignSelf: 'flex-end',
-    marginRight: -HP,
-    marginTop: -60,
-    opacity: 0.15,
+    position: 'absolute',
+    left: -Spacing.lg,
+    bottom: '100%',
+    marginBottom: Spacing.sm,
+  },
+  faqCard: {
+    backgroundColor: '#ECF4FB80',
+    borderRadius: BorderRadius.button,
+    overflow: 'hidden',
+    paddingHorizontal: HP / 2,
+    paddingTop: Spacing.hp,
+    paddingBottom: Spacing.xl + Spacing.sm,
+  },
+  faqIllustration: {
+    position: 'absolute',
+    right: Spacing.sm,
+    bottom: Spacing.xl,
+    width: '66%',
+    aspectRatio: 963 / 520,
+    opacity: 0.6,
+  },
+  faqTitle: {
+    ...SECTION_HEADING,
+    color: '#0091FF',
+    letterSpacing: scaleFont(2),
+    marginBottom: Spacing.sm,
+  },
+  actionCtaPulse: {
+    alignSelf: 'flex-start',
   },
 });

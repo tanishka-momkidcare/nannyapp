@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="hi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Momkidcare (web)</title>
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      body.frame {
+        align-items: center;
+        justify-content: center;
+        background: #edf1f6;
+      }
+      ::-webkit-scrollbar {
+        display: none;
+      }
+      /* The app's font names, mapped to fonts installed on this computer. */
+      @font-face { font-family: NotoSansDevanagari-Regular; src: local('Nirmala UI'), local('Arial'); }
+      @font-face { font-family: NotoSansDevanagari-Medium; src: local('Nirmala UI'), local('Arial'); }
+      @font-face { font-family: NotoSansDevanagari-SemiBold; src: local('Nirmala UI Bold'), local('Arial Bold'); }
+      @font-face { font-family: NotoSansDevanagari-Bold; src: local('Nirmala UI Bold'), local('Arial Bold'); }
+      @font-face { font-family: GolosText-Regular; src: local('Arial'); }
+      @font-face { font-family: GolosText-Medium; src: local('Arial'); }
+      @font-face { font-family: GolosText-SemiBold; src: local('Arial Bold'); }
+      @font-face { font-family: GolosText-Bold; src: local('Arial Bold'); }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/main.jsx"></script>
+  </body>
+</html>

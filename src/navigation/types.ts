@@ -16,6 +16,7 @@ export type AppStackParamList = {
   LocationPermission: undefined;
   JobLocationSetup: undefined;
   MainTabs: undefined;
+  BankAccount: undefined;
   ProfileSettings: undefined;
   EditLocation: undefined;
   LocationDebug: undefined;

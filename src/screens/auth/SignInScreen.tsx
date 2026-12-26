@@ -24,7 +24,7 @@ import {
   type Country,
 } from '../../components/CountryCodePicker';
 import { BottomRightDecoration } from '../../components/BottomRightDecoration';
-import { useTheme } from '../../context';
+import { useAuth, useTheme } from '../../context';
 import { FontSizes, BorderRadius } from '../../constants';
 import { GreyLockIcon } from '../../assets/images/GreyLockIcon';
 import { sendOtp } from '../../services/authApi';
@@ -35,6 +35,7 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'SignIn'>;
 
 export function SignInScreen({ navigation }: Props) {
   const { colors, isDark } = useTheme();
+  const { startDevPreview } = useAuth();
   const [phone, setPhone] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
@@ -198,6 +199,16 @@ export function SignInScreen({ navigation }: Props) {
             </Text>
           </View>
         </TouchableOpacity>
+        {__DEV__ && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.devPreviewButton}
+            onPress={startDevPreview}>
+            <Text style={[styles.termsLink, { color: colors.textBlue }]}>
+              Developer preview: open Home without login
+            </Text>
+          </TouchableOpacity>
+        )}
       </KeyboardAwareScrollView>
 
       {/* ── Bottom-right decorative icon ── */}
@@ -338,5 +349,9 @@ const styles = StyleSheet.create({
   buttonText: {
     fontSize: FontSizes.button,
     fontWeight: '700',
+  },
+  devPreviewButton: {
+    alignItems: 'center',
+    padding: 16,
   },
 });

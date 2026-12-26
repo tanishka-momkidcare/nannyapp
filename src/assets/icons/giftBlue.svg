@@ -1,0 +1,14 @@
+<!-- Blue gift with sparkles, redrawn from the XD "Menu bar" refer card (lid #4D99F1, body #3D49A6 / #024B91). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 64">
+  <g fill="#4D99F1">
+    <path d="M22 17l1.6 4.6L28 20l-3.2 3.6L28 27l-4.4-1.6L22 30l-1.6-4.6L16 27l3.2-3.4L16 20l4.4 1.6z"/>
+    <path d="M14 6l.9 2.6 2.6.9-2.6.9L14 13l-.9-2.6-2.6-.9 2.6-.9z" fill="#024B91"/>
+    <circle cx="14" cy="9.5" r="1.4" fill="#024B91"/>
+    <path d="M31 11l.6 1.8 1.8.6-1.8.6L31 16l-.6-1.8-1.8-.6 1.8-.6z" fill="#3D49A6"/>
+    <path d="M8 22l.6 1.8 1.8.6-1.8.6L8 27l-.6-1.8-1.8-.6 1.8-.6z"/>
+  </g>
+  <path d="M20 39c-3-5.5-9.5-6.2-9.5-2.4 0 2.6 4.6 3.4 9.5 2.4zm0 0c3-5.5 9.5-6.2 9.5-2.4 0 2.6-4.6 3.4-9.5 2.4z" fill="none" stroke="#4D99F1" stroke-width="2.2"/>
+  <rect x="6" y="39" width="28" height="6" rx="1.2" fill="#4D99F1"/>
+  <rect x="8" y="46.5" width="10.5" height="16" rx="1" fill="#3D49A6"/>
+  <rect x="21.5" y="46.5" width="10.5" height="16" rx="1" fill="#024B91"/>
+</svg>
