@@ -18,9 +18,8 @@ jest.mock('react-native-linear-gradient', () => require('react-native').View);
 jest.mock('../src/context', () => ({
   useTheme: () => ({colors: require('../src/constants').Colors.light, isDark: false}),
   useAuth: () => ({
-    isDevPreview: !mockVendor,
     vendorName: mockVendor ? mockVendor.name : 'Tanishka Gupta',
-    vendorMobile: mockVendor?.mobile,
+    vendorMobile: mockVendor ? mockVendor.mobile : '9999999999',
     vendorLocation: mockVendor?.location,
     signOut: mockSignOut,
   }),
@@ -80,10 +79,14 @@ afterEach(() => {
 test.each([
   ['hamburger', ProfileSettingsScreen],
   ['tab', ProfileScreen],
-] as const)('%s menu uses preview identity and opens the bank screen', async (entry, Screen) => {
+] as const)('%s menu shows the vendor and opens the bank screen', async (entry, Screen) => {
   await renderMenu(<Screen />);
-  expect(labels()).toEqual(expect.arrayContaining(['T', 'Tanishka Gupta', 'Jobs & Payments', 'My Account']));
-  expect(labels().join(' ')).not.toMatch(/\+91|मेरे प्रमाणपत्र/);
+  expect(labels()).toEqual(
+    expect.arrayContaining(['T', 'Tanishka Gupta', '+91 9999999999', 'Jobs & Payments', 'My Account']),
+  );
+  expect(labels()).not.toContain('मेरे प्रमाणपत्र');
+  // The bottom tabs already lead to jobs, courses and the ID card.
+  expect(labels()).not.toContain('Your Services');
   press('बैंक खाता');
   expect(mockNavigation.navigate).toHaveBeenLastCalledWith('BankAccount');
   // Only the hamburger route has a header with a back button.
@@ -125,12 +128,19 @@ test('options that are not built are disabled; logout still signs out', async ()
   await renderMenu(<ProfileSettingsScreen />);
   press('My Settings');
   for (const label of [
-    'मेरी प्रोफाइल, Tanishka Gupta', 'नौकरियां', 'कोर्स', 'आईडी कार्ड', 'मेरे नौकरी आवेदन', 'मेरी कमाई',
-    'चैट करें', 'कॉल करें', 'रेफर करें और बोनस कमाएं', 'KYC / डॉक्यूमेंट्स', 'नोटिफिकेशन सेटिंग्स',
-    'About Mkc', 'Privacy Policy', 'Terms and Condition', 'मेरा अकाउंट डिलीट करें',
+    'मेरी प्रोफाइल, Tanishka Gupta, +91 9999999999', 'मेरे नौकरी आवेदन', 'मेरी कमाई',
+    'कॉल करें', 'KYC / डॉक्यूमेंट्स', 'नोटिफिकेशन सेटिंग्स',
+    'मेरा अकाउंट डिलीट करें',
   ]) {
     expect([label, button(label).props.disabled]).toEqual([label, true]);
   }
+  mockNavigation.navigate.mockClear();
+  press('चैट करें');
+  press('रेफर करें और कमाएं');
+  press('About Momkidcare');
+  press('Privacy Policy');
+  press('Terms and Condition');
+  expect(mockNavigation.navigate.mock.calls).toEqual([['Chat'], ['ReferEarn'], ['About'], ['Privacy'], ['Terms']]);
   press('लॉग आउट');
   expect(mockSignOut).toHaveBeenCalledTimes(1);
 });

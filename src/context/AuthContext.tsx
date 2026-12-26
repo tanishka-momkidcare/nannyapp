@@ -6,7 +6,6 @@ import {ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, FORCE_SIGN_OUT_EVENT} from '../serv
 
 type AuthContextType = {
   isLoggedIn: boolean;
-  isDevPreview: boolean;
   isLoading: boolean;
   hasSeenOnboarding: boolean;
   hasLocationPermission: boolean;
@@ -16,7 +15,6 @@ type AuthContextType = {
   vendorName: string | null;
   vendorLocation: string | null;
   signIn: (accessToken: string, refreshToken: string, vendorId: string, mobile: string, name?: string, location?: string) => Promise<void>;
-  startDevPreview: () => void;
   updateVendorLocation: (location: string) => Promise<void>;
   setHasLocationPermission: (val: boolean) => Promise<void>;
   setHasJobLocation: (val: boolean) => Promise<void>;
@@ -26,7 +24,6 @@ type AuthContextType = {
 
 const AuthContext = createContext<AuthContextType>({
   isLoggedIn: false,
-  isDevPreview: false,
   isLoading: true,
   hasSeenOnboarding: false,
   hasLocationPermission: false,
@@ -36,7 +33,6 @@ const AuthContext = createContext<AuthContextType>({
   vendorName: null,
   vendorLocation: null,
   signIn: async () => {},
-  startDevPreview: () => {},
   updateVendorLocation: async () => {},
   setHasLocationPermission: async () => {},
   setHasJobLocation: async () => {},
@@ -56,7 +52,6 @@ const STORAGE_KEYS = {
 
 export function AuthProvider({children}: {children: React.ReactNode}) {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [isDevPreview, setIsDevPreview] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [hasSeenOnboarding, setHasSeenOnboarding] = useState(false);
   const [vendorId, setVendorId] = useState<string | null>(null);
@@ -120,17 +115,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     setIsLoggedIn(true);
   }
 
-  function startDevPreview() {
-    if (!__DEV__) {
-      throw new Error('Developer preview is only available in development builds');
-    }
-    setVendorId(null);
-    setVendorMobile(null);
-    setVendorName('Tanishka Gupta');
-    setVendorLocation(null);
-    setIsDevPreview(true);
-  }
-
   async function updateVendorLocation(location: string) {
     await AsyncStorage.setItem(STORAGE_KEYS.VENDOR_LOCATION, location);
     setVendorLocation(location);
@@ -147,11 +131,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   }
 
   async function signOut() {
-    if (__DEV__ && isDevPreview) {
-      setVendorName(null);
-      setIsDevPreview(false);
-      return;
-    }
     const refreshToken = await AsyncStorage.getItem(REFRESH_TOKEN_KEY);
     if (refreshToken) {
       await logoutVendor(refreshToken);
@@ -177,7 +156,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     setHasJobLocationState(false);
     setHasLocationPermissionState(false);
     setIsLoggedIn(false);
-    setIsDevPreview(false);
   }
 
   async function completeOnboarding() {
@@ -189,7 +167,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     <AuthContext.Provider
       value={{
         isLoggedIn,
-        isDevPreview,
         isLoading,
         hasSeenOnboarding,
         hasLocationPermission,
@@ -199,7 +176,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         vendorName,
         vendorLocation,
         signIn,
-        startDevPreview,
         updateVendorLocation,
         setHasLocationPermission,
         setHasJobLocation,

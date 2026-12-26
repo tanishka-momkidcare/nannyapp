@@ -6,6 +6,7 @@ import {BlurEllipse} from '../src/components/BlurEllipse';
 import {Collapse} from '../src/components/Collapse';
 import {JobApplicationSheet} from '../src/components/JobApplicationSheet';
 import {HomeScreen} from '../src/screens/home/HomeScreen';
+import {fetchVendorHome} from '../src/services/authApi';
 import {submitJobApplication} from '../src/services/jobApplicationApi';
 
 const mockShow = jest.fn();
@@ -34,7 +35,6 @@ jest.mock('../src/context', () => ({
     setThemeMode: jest.fn(),
   }),
   useAuth: () => ({
-    isDevPreview: !mockProfile,
     vendorName: mockProfile?.name ?? 'Tanishka Gupta',
     vendorMobile: null,
     vendorLocation: mockProfile?.address ?? null,
@@ -93,7 +93,7 @@ function textContent(node: ReactTestRenderer.ReactTestInstance): string {
 test('the location heading, pencil and address share one edit action below the greeting', () => {
   const {renderer} = renderMotionAwareHome();
   const labels = renderer.root.findAllByType(Text).map(textContent);
-  expect(labels).toEqual(expect.arrayContaining(['T', 'नमस्ते, Tanishka Gupta!', 'स्टेटस: Onboarded']));
+  expect(labels).toEqual(expect.arrayContaining(['T', 'नमस्ते, Tanishka Gupta!']));
   const buttons = renderer.root.findAllByType(TouchableOpacity);
   const location = buttons.find(button => button.props.accessibilityLabel === 'Job Location: Location not set');
   expect(location!.findAllByType(Text).map(textContent)).toEqual(['Job Location', 'Location not set']);
@@ -107,6 +107,22 @@ test('the location heading, pencil and address share one edit action below the g
   const payment = buttons.find(button => button.props.accessibilityLabel === 'सुरक्षित और समय पर भुगतान');
   ReactTestRenderer.act(() => { payment!.props.onPress(); });
   expect(mockNavigation.navigate).toHaveBeenLastCalledWith('BankAccount');
+  ReactTestRenderer.act(() => renderer.unmount());
+});
+
+test('the status under the greeting is the category sent by the server', async () => {
+  (fetchVendorHome as jest.Mock).mockResolvedValueOnce({
+    vendor: {firstName: 'Meera', category: 'Qualified'},
+    primaryLocation: null,
+    secondaryLocations: [],
+  });
+  const {renderer} = renderMotionAwareHome();
+  const status = () => renderer.root.findAllByType(Text).map(textContent).filter(text => text.startsWith('स्टेटस'));
+  expect(status()).toEqual([]);
+
+  const listeners = mockNavigation.addListener.mock.calls as unknown as [string, () => void][];
+  await ReactTestRenderer.act(async () => listeners[listeners.length - 1][1]());
+  expect(status()[0]).toBe('स्टेटस: Qualified');
   ReactTestRenderer.act(() => renderer.unmount());
 });
 
@@ -147,7 +163,8 @@ test('action carousel displays artwork and updates its page indicator', () => {
   });
 
   const carousel = renderer.root.findAllByType(FlatList)[0];
-  expect(carousel.props.data).toHaveLength(3);
+  // Three copies of the three cards, so it can keep sliding either way.
+  expect(carousel.props.data).toHaveLength(9);
   let card!: ReactTestRenderer.ReactTestRenderer;
   ReactTestRenderer.act(() => {
     card = ReactTestRenderer.create(carousel.props.renderItem({item: carousel.props.data[0]}));
@@ -161,11 +178,16 @@ test('action carousel displays artwork and updates its page indicator', () => {
   expect(image.parent?.props.pointerEvents).toBe('none');
   expect(card.root.findAllByType(Text).some(node => node.props.children === 'Image')).toBe(false);
 
-  ReactTestRenderer.act(() => {
-    carousel.props.onViewableItemsChanged({viewableItems: [{index: 1}]});
-  });
-  const indicator = renderer.root.findByProps({accessibilityLabel: 'Action cards'});
-  expect(indicator.props.accessibilityValue.now).toBe(2);
+  const scrollTo = (slide: number) =>
+    ReactTestRenderer.act(() => {
+      carousel.props.onScroll({nativeEvent: {contentOffset: {x: slide * carousel.props.snapToInterval}}});
+    });
+  const page = () => renderer.root.findByProps({accessibilityLabel: 'Action cards'}).props.accessibilityValue.now;
+  scrollTo(4);
+  expect(page()).toBe(2);
+  // Past the last card comes the first one again.
+  scrollTo(6);
+  expect(page()).toBe(1);
   ReactTestRenderer.act(() => {
     card.unmount();
     renderer.unmount();

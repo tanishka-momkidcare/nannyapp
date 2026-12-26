@@ -1,7 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import Geolocation from '@react-native-community/geolocation';
 import {
-  ActivityIndicator,
   Animated,
   AppState,
   Dimensions,
@@ -12,7 +11,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -25,6 +23,7 @@ import type {AuthStackParamList} from '../../navigation/types';
 import {MKCLogoIconBlue} from '../../assets/images/MKCLogoIconBlue';
 import {LoginScreenMomWithBaby} from '../../assets/images/LoginScreenMomWithBaby';
 import {BottomRightDecoration} from '../../components/BottomRightDecoration';
+import {Button} from '../../components/Button';
 import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
 
 const {width: SW} = Dimensions.get('window');
@@ -370,20 +369,13 @@ export function LocationPermissionScreen({navigation, route}: Props) {
         <View style={{flex: 1}} />
 
         {/* ── CTA ── */}
-        <TouchableOpacity
-          style={[st.ctaBtn, {backgroundColor: colors.iconBlue, shadowColor: colors.primary}]}
-          activeOpacity={0.85}
+        <Button
+          label={buttonLabel}
+          loading={loading}
+          icon={<Ionicons name={buttonIcon} size={18} color={colors.textInverse} />}
+          style={st.ctaBtn}
           onPress={handlePress}
-          disabled={loading}>
-          {loading ? (
-            <ActivityIndicator color={colors.buttonPrimaryText} />
-          ) : (
-            <View style={st.ctaBtnInner}>
-              <Ionicons name={buttonIcon} size={18} color={colors.buttonPrimaryText} style={{marginRight: 8}} />
-              <Text style={[st.ctaText, { color: colors.buttonPrimaryText }]}>{buttonLabel}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
+        />
       </Animated.View>
 
       <BottomRightDecoration
@@ -450,20 +442,8 @@ const st = StyleSheet.create({
   },
 
   ctaBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    height: 54,
-    borderRadius: BorderRadius.button,
     marginBottom: 32,
-    elevation: 3,
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
   },
-  ctaBtnInner: {flexDirection: 'row', alignItems: 'center'},
-  ctaText: {fontSize: FontSizes.button, fontWeight: '700'},
 
   instructionCard: {
     width: '100%',

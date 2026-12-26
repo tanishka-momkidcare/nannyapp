@@ -19,7 +19,7 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
 import {useAuth, useTheme} from '../../context';
 import {ScreenHeader} from '../../components/ScreenHeader';
-import {BorderRadius, FontSizes, GOOGLE_MAPS_API_KEY, reverseGeocode} from '../../constants';
+import {BorderRadius, FontSizes, Spacing, GOOGLE_MAPS_API_KEY, reverseGeocode} from '../../constants';
 import type {AppStackParamList} from '../../navigation/types';
 import {addJobLocation} from '../../services/jobLocationApi';
 
@@ -390,7 +390,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 16,
+    paddingHorizontal: Spacing.lg,
     paddingTop: 8,
     paddingBottom: 12,
   },
@@ -409,7 +409,7 @@ const s = StyleSheet.create({
     fontFamily: 'GolosText-Regular',
   },
   gpsCard: {
-    marginHorizontal: 16,
+    marginHorizontal: Spacing.lg,
     marginBottom: 12,
     borderWidth: 1,
     borderRadius: BorderRadius.lg,
@@ -438,7 +438,7 @@ const s = StyleSheet.create({
   },
   listWrap: {
     flex: 1,
-    paddingHorizontal: 16,
+    paddingHorizontal: Spacing.lg,
   },
   recentHeader: {
     flexDirection: 'row',

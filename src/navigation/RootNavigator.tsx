@@ -1,6 +1,6 @@
 import React from 'react';
 import {ActivityIndicator, StyleSheet, View} from 'react-native';
-import {NavigationContainer} from '@react-navigation/native';
+import {DefaultTheme, NavigationContainer} from '@react-navigation/native';
 import {useAuth, useTheme} from '../context';
 import {OnboardingStack, AuthStack, AppStack} from './stacks';
 
@@ -16,7 +16,7 @@ import {OnboardingStack, AuthStack, AppStack} from './stacks';
  * these groups, so a logged-out user can never access protected screens.
  */
 export function RootNavigator() {
-  const {isLoggedIn, isDevPreview, isLoading, hasSeenOnboarding} = useAuth();
+  const {isLoggedIn, isLoading, hasSeenOnboarding} = useAuth();
   const {colors} = useTheme();
 
   if (isLoading) {
@@ -28,10 +28,12 @@ export function RootNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    // The navigator's own background is grey by default and shows while screens move.
+    <NavigationContainer
+      theme={{...DefaultTheme, colors: {...DefaultTheme.colors, background: colors.background}}}>
       {!hasSeenOnboarding ? (
         <OnboardingStack />
-      ) : !isLoggedIn && !(__DEV__ && isDevPreview) ? (
+      ) : !isLoggedIn ? (
         <AuthStack />
       ) : (
         <AppStack />

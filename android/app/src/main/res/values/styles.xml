@@ -1,12 +1,19 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Base application theme. -->
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <item name="android:textViewStyle">@style/AppTextView</item>
         <!-- Slightly transparent white nav bar with dark (black) button icons -->
         <item name="android:navigationBarColor">#E6FFFFFF</item>
         <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <!-- Android 15+ draws text wider than React Native measures it, which hides the last word
+         of short Hindi labels. Draw with the same width rule that is used for measuring. -->
+    <style name="AppTextView" parent="android:Widget.TextView">
+        <item name="android:useBoundsForWidth" tools:targetApi="35">false</item>
     </style>
 
 </resources>

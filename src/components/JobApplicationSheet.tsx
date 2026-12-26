@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme } from '../context/ThemeContext';
+import { Button } from './Button';
 
 // ─── Decorative SVGs ──────────────────────────────────────────────────────────
 
@@ -284,12 +285,7 @@ function SuccessView({
       <Text style={[s.successMessage, { color: colors.textSecondary }]}>
         {result.message.hi}
       </Text>
-      <TouchableOpacity
-        style={[s.submitBtn, { backgroundColor: colors.primary }]}
-        onPress={onClose}
-        activeOpacity={0.85}>
-        <Text style={[s.submitBtnText, { color: '#fff' }]}>डैशबोर्ड पर लौटें</Text>
-      </TouchableOpacity>
+      <Button label="डैशबोर्ड पर लौटें" style={s.submitBtn} onPress={onClose} />
     </View>
   );
 }
@@ -603,28 +599,13 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                           </React.Fragment>
                         ))}
                       {/* Submit */}
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityState={{ disabled: submitDisabled }}
-                        style={[
-                          s.submitBtn,
-                          {
-                            backgroundColor: submitDisabled
-                              ? colors.buttonDisabled
-                              : colors.primary,
-                          },
-                        ]}
-                        onPress={handleSubmit}
+                      <Button
+                        label="आवेदन जमा करें"
                         disabled={submitDisabled}
-                        activeOpacity={0.85}>
-                        {submitting && !formOnly ? (
-                          <ActivityIndicator size="small" color="#fff" />
-                        ) : (
-                          <Text style={[s.submitBtnText, formOnly && { color: colors.textSecondary }]}>
-                            आवेदन जमा करें
-                          </Text>
-                        )}
-                      </TouchableOpacity>
+                        loading={submitting && !formOnly}
+                        style={s.submitBtn}
+                        onPress={handleSubmit}
+                      />
                     </View>
                   </ScrollView>
                 )}
@@ -672,7 +653,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingTop: 14,
-    paddingHorizontal: 16,
+    paddingHorizontal: Spacing.lg,
     zIndex: 10,
   },
   handle: {
@@ -688,7 +669,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   header: {
-    paddingHorizontal: Spacing.hp,
+    paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.xl,
     paddingBottom: 4,
   },
@@ -735,7 +716,7 @@ const s = StyleSheet.create({
     fontFamily: 'GolosText-Medium',
   },
   scrollContent: {
-    paddingHorizontal: Spacing.hp,
+    paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.md,
     gap: 12,
@@ -840,19 +821,7 @@ const s = StyleSheet.create({
   },
   // Submit button
   submitBtn: {
-    height: 50,
-    borderRadius: BorderRadius.button,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    paddingHorizontal: Spacing.xl,
     marginTop: 8,
-  },
-  submitBtnText: {
-    color: '#fff',
-    fontSize: FontSizes.button,
-    fontFamily: 'GolosText-SemiBold',
-    fontWeight: '600',
   },
   // Success
   successContainer: {

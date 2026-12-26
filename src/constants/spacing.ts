@@ -11,6 +11,16 @@ export const Spacing = {
   tabBarSpace: scaleFont(83),
 } as const;
 
+/** The same gaps on every screen. */
+export const Layout = {
+  /** Between one section and the next. */
+  sectionGap: Spacing.xl,
+  /** Between a section's title and its content, and between its blocks. */
+  contentGap: Spacing.md,
+  /** Between cards in a list. */
+  itemGap: scaleFont(12),
+} as const;
+
 export const BorderRadius = {
   xs: 4,
   sm: 8,

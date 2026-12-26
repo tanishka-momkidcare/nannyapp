@@ -37,8 +37,8 @@ export const Colors = {
     // Button
     buttonPrimary: '#F5A623',
     buttonPrimaryText: '#FFFFFF',
-    buttonDisabled: '#E0E7EF',
-    buttonDisabledText: '#666666',
+    buttonDisabled: '#EBEBEB',
+    buttonDisabledText: '#9A9EA6',
 
     // Checkbox
     checkboxBorder: '#CCCCCC',

@@ -15,8 +15,13 @@ export type BottomTabParamList = {
 export type AppStackParamList = {
   LocationPermission: undefined;
   JobLocationSetup: undefined;
-  MainTabs: undefined;
+  MainTabs: {screen: keyof BottomTabParamList} | undefined;
   BankAccount: undefined;
+  ReferEarn: undefined;
+  About: undefined;
+  Privacy: undefined;
+  Terms: undefined;
+  Chat: undefined;
   ProfileSettings: undefined;
   EditLocation: undefined;
   LocationDebug: undefined;

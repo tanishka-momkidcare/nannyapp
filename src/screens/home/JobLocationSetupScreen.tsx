@@ -26,7 +26,7 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useTheme} from '../../context/ThemeContext';
 import {useAuth} from '../../context/AuthContext';
-import {FontSizes, BorderRadius, reverseGeocode} from '../../constants';
+import {FontSizes, BorderRadius, Spacing, reverseGeocode} from '../../constants';
 import {addJobLocation} from '../../services/jobLocationApi';
 import {LoginScreenMomWithBaby} from '../../assets/images/LoginScreenMomWithBaby';
 import {BottomRightDecoration} from '../../components/BottomRightDecoration';
@@ -193,7 +193,7 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     marginBottom: 6,
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
   },
   heading: {fontSize: FontSizes.h1, fontWeight: '800'},
   sub: {
@@ -201,10 +201,10 @@ const st = StyleSheet.create({
     textAlign: 'left',
     marginBottom: 20,
     lineHeight: 20,
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
   },
 
-  searchWrap: {paddingHorizontal: 24},
+  searchWrap: {paddingHorizontal: Spacing.lg},
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -216,7 +216,7 @@ const st = StyleSheet.create({
   },
   searchPlaceholder: {flex: 1, fontSize: FontSizes.caption},
 
-  gpsWrap: {paddingHorizontal: 24},
+  gpsWrap: {paddingHorizontal: Spacing.lg},
   gpsCard: {
     flexDirection: 'row',
     alignItems: 'center',

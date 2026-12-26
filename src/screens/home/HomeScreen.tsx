@@ -3,7 +3,6 @@ import {
   Animated,
   Dimensions,
   Easing,
-  FlatList,
   Image,
   LayoutChangeEvent,
   Platform,
@@ -12,7 +11,6 @@ import {
   Text,
   TouchableOpacity,
   View,
-  ViewToken,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
@@ -24,7 +22,7 @@ import { useAuth, useTheme } from '../../context';
 import { useTabBarVisibility } from '../../context/TabBarVisibilityContext';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { AppStackParamList } from '../../navigation/types';
-import { FontSizes, Spacing, BorderRadius, scaleFont, scaleLineHeight, Typography } from '../../constants';
+import { FontSizes, Spacing, Layout, BorderRadius, scaleFont, scaleLineHeight, Typography } from '../../constants';
 import { fetchVendorHome } from '../../services/authApi';
 import type { VendorHomeLocation } from '../../services/authApi';
 import { MKCLogo } from '../../assets/images/MKCLogo';
@@ -38,22 +36,23 @@ import { LoginScreenBottomIcon } from '../../assets/images/LoginScreenBottomIcon
 import ProfileIcon from '../../assets/icons/profileTab.svg';
 import WaveLine from '../../assets/waveLineIcon.svg';
 import WalletIcon from '../../assets/walletIconRed.svg';
-import actionCaregiver from '../../assets/actionCaregiver.png';
-import HelpWoman from '../../assets/helpCardWomen.png';
-import insuranceMother from '../../assets/insuranceMother.png';
+import actionCaregiver from '../../assets/actionCaregiver.webp';
+import { SupportBanner } from '../../components/SupportBanner';
+import { LoopCarousel } from '../../components/LoopCarousel';
+import insuranceMother from '../../assets/insuranceMother.webp';
 import japaIcon from '../../assets/JapaIcon.png';
 import nannyIcon from '../../assets/nannyIcon.png';
 import babySitterIcon from '../../assets/babySitterIcon.png';
 import babyMaidIcon from '../../assets/babyMaidIcon.png';
 import mbmIcon from '../../assets/mbmIcon.png';
-import momWithBabyBg from '../../assets/joyful-mother-with-baby.png';
+import momWithBabyBg from '../../assets/joyful-mother-with-baby.webp';
+import whyBlurred from '../../assets/whyBlurred.webp';
 import pencilImage from '../../assets/pencilImage.png';
 
 const { width: SW } = Dimensions.get('window');
-const SECTION_GAP = scaleFont(61);
-const SECTION_CONTENT_GAP = Spacing.hp;
+const SECTION_GAP = Layout.sectionGap;
+const SECTION_CONTENT_GAP = Layout.contentGap;
 const HP = Spacing.lg;
-const HEADER_INSET = Math.round(SW * 25 / 390);
 const LOCATION_ROW_MIN_HEIGHT = 44;
 const ACTION_GLOW_OVERHANG = LOCATION_ROW_MIN_HEIGHT + Spacing.xl;
 const CARD_WIDTH = Math.round(SW * 300 / 390);
@@ -67,7 +66,8 @@ const ACTION_IMAGE_HEIGHT = ACTION_CARD_HEIGHT + ACTION_IMAGE_OVERHANG;
 const BENEFIT_GAP = scaleFont(12);
 const CATEGORY_GAP = scaleFont(10);
 const TAB_BAR_CLEARANCE = Spacing.tabBarSpace + SECTION_CONTENT_GAP;
-const WHY_INSET = scaleFont(38);
+// How far down the glass the blurred portrait reaches (XD: about 72pt).
+const WHY_BLUR_DEPTH = scaleFont(72);
 
 const FAQS = [
   {
@@ -158,10 +158,8 @@ const BENEFIT_SLIDES = [
   },
 ];
 
-// The last card snaps to the scroll limit so its right inset mirrors the first card's left inset.
-const BENEFIT_SNAP_OFFSETS = BENEFIT_SLIDES.slice(0, -1).map(
-  (_, index) => index * (CARD_WIDTH + BENEFIT_GAP),
-);
+// Sliders move on by themselves, as in the reference.
+const SLIDE_EVERY_MS = 3000;
 
 /* ── Icons ── */
 function MenuIcon({ color }: { color: string }) {
@@ -274,13 +272,12 @@ function JobTypeCard({
 
 export function HomeScreen() {
   const { colors, isDark } = useTheme();
-  const { isDevPreview, vendorName, vendorMobile, vendorLocation, updateVendorLocation, setHasJobLocation, signIn } = useAuth();
+  const { vendorName, vendorMobile, vendorLocation, updateVendorLocation, setHasJobLocation, signIn } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const { handleScroll, show } = useTabBarVisibility();
   const insets = useSafeAreaInsets();
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const flatListRef = useRef<FlatList>(null);
   const [expandedFaq, setExpandedFaq] = useState<number | null>(0);
+  const [slidesPaused, setSlidesPaused] = useState(false);
   const reduceMotion = useReducedMotion();
   const [viewportHeight, setViewportHeight] = useState(0);
   const [whyTop, setWhyTop] = useState<number | null>(null);
@@ -317,6 +314,7 @@ export function HomeScreen() {
   }, []);
   const reveal = { scrollY, viewportHeight, reduceMotion };
   const [homeVendorName, setHomeVendorName] = useState<string | null>(null);
+  const [vendorCategory, setVendorCategory] = useState<string | null>(null);
   const [primaryLocation, setPrimaryLocation] = useState<VendorHomeLocation | null>(null);
   const [secondaryLocations, setSecondaryLocations] = useState<VendorHomeLocation[]>([]);
   const [jobSheetVisible, setJobSheetVisible] = useState(false);
@@ -334,30 +332,29 @@ export function HomeScreen() {
     setJobSheetVisible(true);
   }
 
-  const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
-      if (viewableItems.length > 0 && viewableItems[0].index != null) {
-        setCurrentIndex(viewableItems[0].index);
-      }
-    },
-  ).current;
-
   useEffect(() => {
+    const unsubscribeBlur = navigation.addListener('blur', () => setSlidesPaused(true));
     const unsubscribe = navigation.addListener('focus', () => {
+      setSlidesPaused(false);
       show();
       setExpandedFaq(0);
-      if (!(__DEV__ && isDevPreview)) {
-        void loadHomeData();
-      }
+      void loadHomeData();
     });
-    return unsubscribe;
-  }, [navigation, show, isDevPreview]);
+    return () => {
+      unsubscribeBlur();
+      unsubscribe();
+    };
+  }, [navigation, show]);
 
   async function loadHomeData() {
     try {
       const home = await fetchVendorHome();
       // const fullName = [home.vendor.firstName, home.vendor.lastName].filter(Boolean).join(' ');
       setHomeVendorName(home.vendor.firstName || null);
+      if (__DEV__ && home.vendor.category !== null && typeof home.vendor.category !== 'string') {
+        console.warn('[HomeScreen] vendor.category is missing from the home response');
+      }
+      setVendorCategory(home.vendor.category);
       setPrimaryLocation(home.primaryLocation);
       setSecondaryLocations(home.secondaryLocations);
       // Keep local auth context in sync
@@ -425,9 +422,11 @@ export function HomeScreen() {
               <Text style={[styles.greeting, { color: colors.text }]}>
                 {displayName ? `नमस्ते, ${displayName}!` : 'नमस्ते!'}
               </Text>
-              <Text style={[styles.statusText, { color: mutedText }]}>
-                स्टेटस: <Text style={styles.statusValue}>Onboarded</Text>
-              </Text>
+              {!!vendorCategory && (
+                <Text style={[styles.statusText, { color: mutedText }]}>
+                  स्टेटस: <Text style={styles.statusValue}>{vendorCategory}</Text>
+                </Text>
+              )}
             </View>
           </View>
           <TouchableOpacity
@@ -468,19 +467,15 @@ export function HomeScreen() {
         </View>
 
         {/* ── Action Cards Carousel ── */}
-        <FlatList
-          ref={flatListRef}
+        <LoopCarousel
           data={ACTION_CARDS}
-          horizontal
-          snapToInterval={ACTION_CARD_WIDTH + ACTION_INSET}
-          decelerationRate="fast"
-          disableIntervalMomentum
-          showsHorizontalScrollIndicator={false}
-          keyExtractor={item => item.id}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={{ viewAreaCoveragePercentThreshold: 50 }}
+          keyOf={item => item.id}
+          interval={ACTION_CARD_WIDTH + ACTION_INSET}
+          autoPlayMs={reduceMotion ? undefined : SLIDE_EVERY_MS}
+          paused={slidesPaused}
           style={styles.actionCarousel}
           contentContainerStyle={styles.actionSlides}
+          dots={{label: 'Action cards', color: colors.dotInactive, activeColor: colors.textBlue, style: styles.carouselDots}}
           extraData={reduceMotion}
           renderItem={({ item }) => (
             <View style={styles.actionCardSlide}>
@@ -517,23 +512,6 @@ export function HomeScreen() {
             </View>
           )}
         />
-        <View
-          style={styles.carouselDots}
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel="Action cards"
-          accessibilityValue={{ min: 1, max: ACTION_CARDS.length, now: currentIndex + 1 }}>
-          {ACTION_CARDS.map((item, index) => (
-            <View
-              key={item.id}
-              style={[
-                styles.carouselDot,
-                { backgroundColor: index === currentIndex ? colors.textBlue : colors.dotInactive },
-                index === currentIndex && styles.carouselDotActive,
-              ]}
-            />
-          ))}
-        </View>
 
         {/* ── Job Categories ── */}
         <Reveal {...reveal}>
@@ -600,41 +578,7 @@ export function HomeScreen() {
 
         {/* ── Help Card ── */}
         <Reveal {...reveal}>
-        <View style={styles.helpCard}>
-          <View pointerEvents="none" style={styles.helpRing} />
-          <View style={styles.helpCardContent}>
-            <Text style={styles.helpCardTitle}>
-              क्या आपको मदद चाहिए?
-            </Text>
-
-            <Text style={styles.helpCardSubtitle}>
-              हमारे जॉब सलाहकार आपकी मदद करने के लिए तैयार हैं।
-            </Text>
-
-            <View style={styles.helpButtonsContainer}>
-              <TouchableOpacity style={[styles.helpButton, styles.chatButton]}>
-                <Svg width={scaleFont(15)} height={scaleFont(15)} viewBox="0 0 16 16" fill="none">
-                  <Path d="M2 2h10v8H8l-3.5 3V10H2zM14 4v8h-3" stroke="#0F0202" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
-                </Svg>
-                <Text style={[styles.helpButtonText, styles.chatButtonText]}>
-                  चैट करें
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={[styles.helpButton, styles.callButton]}>
-                <Svg width={scaleFont(15)} height={scaleFont(15)} viewBox="0 0 16 16" fill="#FFF">
-                  <Path d="M3.8 1.1c.6-.2 1.2.1 1.5.7l1.4 3c.2.5.1 1-.3 1.4L5.1 7.4a10 10 0 0 0 3.5 3.5l1.2-1.3c.4-.4.9-.5 1.4-.3l3 1.4c.6.3.9.9.7 1.5l-.6 2.1c-.2.5-.6.7-1.1.7A13 13 0 0 1 1 2.8c0-.5.2-.9.7-1.1Z" />
-                </Svg>
-                <Text style={styles.helpButtonText}>
-                  कॉल करें
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <Image source={HelpWoman} style={styles.helpImage} resizeMode="contain" accessible={false} />
-        </View>
-
+        <SupportBanner style={styles.supportBanner} />
         </Reveal>
 
         {/* ── Benefits & Services Block (as provided design) ── */}
@@ -648,14 +592,12 @@ export function HomeScreen() {
             <Text style={[styles.benefitHeadingSubtitle, { color: colors.text }]}>(Benefits & Services, Just for You)</Text>
           </View>
 
-          <FlatList
+          <LoopCarousel
             data={BENEFIT_SLIDES}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={item => item.id}
-            snapToOffsets={BENEFIT_SNAP_OFFSETS}
-            snapToEnd
-            decelerationRate="fast"
+            keyOf={item => item.id}
+            interval={CARD_WIDTH + BENEFIT_GAP}
+            autoPlayMs={reduceMotion ? undefined : SLIDE_EVERY_MS}
+            paused={slidesPaused}
             contentContainerStyle={styles.benefitSlides}
             style={styles.benefitSlider}
             renderItem={({ item }) => {
@@ -677,7 +619,10 @@ export function HomeScreen() {
                     {item.desc ? (
                       <Text style={[styles.benefitOfferSubtitle, styles.benefitOfferDesc, { color: mutedText }]}>{item.desc}</Text>
                     ) : null}
-                    <TouchableOpacity style={[styles.benefitOfferBtn, { backgroundColor: colors.textBlue }]} activeOpacity={0.8}>
+                    <TouchableOpacity
+                      style={[styles.benefitOfferBtn, { backgroundColor: colors.textBlue }]}
+                      activeOpacity={0.8}
+                      onPress={isReferral ? () => navigation.navigate('ReferEarn') : undefined}>
                       <Text numberOfLines={1} style={[styles.benefitOfferBtnText, { color: colors.textInverse }]}>{item.cta}</Text>
                     </TouchableOpacity>
                   </View>
@@ -754,29 +699,25 @@ export function HomeScreen() {
             <Text style={styles.jobsGivenNumber} numberOfLines={1} adjustsFontSizeToFit>5000+</Text>
             <View testID="why-photo" style={styles.jobsGivenPhoto}>
               <Text style={styles.jobsGivenSuffix} numberOfLines={1} adjustsFontSizeToFit>Jobs given</Text>
-              <Image source={momWithBabyBg} style={styles.fillImage} resizeMode="contain" accessible={false} />
+              <Image source={momWithBabyBg} style={styles.fillImage} resizeMode="contain" resizeMethod="resize" accessible={false} />
             </View>
           </Animated.View>
           {/* Keep the blur outside the animated layer so it can sample the portrait. */}
           <View style={styles.jobsGivenStage}>
             <View pointerEvents="none" style={[styles.jobsGivenBase, { backgroundColor: colors.background }]} />
             <View testID="why-glass" style={[styles.jobsGivenStats, styles.glassClip]}>
-              {/* Android's live blur redraws the window every frame, which makes every tab's scrolling lag. */}
-              {Platform.OS !== 'android' && (
-                <BlurView
-                  blurType={isDark ? 'dark' : 'light'}
-                  blurAmount={18}
-                  overlayColor="transparent"
-                  reducedTransparencyFallbackColor="#554B43"
-                  style={[StyleSheet.absoluteFill, styles.glassClip]}
-                />
-              )}
+              {/* Solid, in the XD's colours, so the page behind never shows through. */}
               <LinearGradient
-                pointerEvents="none"
-                colors={isDark
-                  ? ['rgba(55,65,80,0.68)', 'rgba(39,53,72,0.86)']
-                  : ['rgba(91,74,58,0.42)', 'rgba(26,26,26,0.39)']}
+                colors={isDark ? ['#2C3542', '#243145'] : ['#AF9F8C', '#AFA191', '#AEA8A0', '#AAAAA9', '#A1A4AE']}
+                locations={isDark ? [0, 1] : [0, 0.26, 0.5, 0.78, 1]}
                 style={StyleSheet.absoluteFill}
+              />
+              {/* The frosted look is a ready-blurred copy of the portrait: nothing is computed on the phone. */}
+              <Image source={whyBlurred} style={styles.glassPhoto} resizeMode="contain" accessible={false} />
+              {/* Fades the copy into the card, hiding the edge where it ends. */}
+              <LinearGradient
+                colors={isDark ? ['#2A344400', '#2A3444', '#2A344400'] : ['#AFA19100', '#AFA191', '#AFA19100']}
+                style={styles.glassFade}
               />
               {WHY_STATS.map(({ label, icon }, index) => (
                 <View key={label} style={styles.jobsStatRow}>
@@ -877,9 +818,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    paddingHorizontal: HEADER_INSET,
+    paddingHorizontal: HP,
     paddingTop: Spacing.xs,
-    marginBottom: Spacing.xl + Spacing.xs,
+    marginBottom: SECTION_GAP,
   },
   headerLogo: {
     marginTop: scaleFont(12),
@@ -906,7 +847,7 @@ const styles = StyleSheet.create({
 
   /* ── User Card ── */
   userCard: {
-    paddingHorizontal: HEADER_INSET,
+    paddingHorizontal: HP,
     zIndex: 1,
   },
   userCardTop: {
@@ -1002,8 +943,8 @@ const styles = StyleSheet.create({
   actionHeader: {
     paddingLeft: ACTION_INSET,
     paddingRight: ACTION_INSET + ACTION_IMAGE_WIDTH - Spacing.sm,
-    marginTop: Spacing.xl,
-    marginBottom: Spacing.sm,
+    marginTop: SECTION_GAP,
+    marginBottom: SECTION_CONTENT_GAP,
     gap: 0,
   },
   actionGlow: {
@@ -1077,21 +1018,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   carouselDots: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
     marginTop: SECTION_CONTENT_GAP,
-  },
-  carouselDot: {
-    width: scaleFont(6),
-    height: scaleFont(6),
-    borderRadius: BorderRadius.xs,
-  },
-  carouselDotActive: {
-    width: scaleFont(9),
-    height: scaleFont(9),
-    borderRadius: BorderRadius.sm,
   },
   sectionDescription: {
     fontFamily: 'NotoSansDevanagari-Regular',
@@ -1099,7 +1026,7 @@ const styles = StyleSheet.create({
     lineHeight: scaleLineHeight(20),
   },
   jobCategoriesContainer: {
-    gap: CATEGORY_GAP,
+    gap: Layout.itemGap,
     paddingHorizontal: HP,
   },
   jobCategoryRow: {
@@ -1157,9 +1084,10 @@ const styles = StyleSheet.create({
     lineHeight: scaleLineHeight(16),
   },
   jobTypeList: {
-    paddingHorizontal: HP + Spacing.sm,
-    marginTop: Spacing.xl + Spacing.sm,
-    gap: scaleFont(14),
+    paddingHorizontal: HP,
+    // Part of the job categories section.
+    marginTop: SECTION_CONTENT_GAP,
+    gap: Layout.itemGap,
   },
   jobTypeDecoration: {
     position: 'absolute',
@@ -1215,83 +1143,18 @@ const styles = StyleSheet.create({
     ...Typography.notoSubheading5,
     lineHeight: scaleLineHeight(16),
   },
-  helpCard: {
-    backgroundColor: '#0F182B',
+  supportBanner: {
     marginTop: SECTION_GAP,
     marginHorizontal: HP,
-    borderRadius: BorderRadius.lg,
-    paddingLeft: scaleFont(21),
-    paddingRight: scaleFont(13),
-    paddingVertical: Spacing.hp,
-    flexDirection: 'row',
-    alignItems: 'center',
-    overflow: 'hidden',
-  },
-  helpRing: {
-    position: 'absolute',
-    right: -scaleFont(45),
-    bottom: -scaleFont(40),
-    width: scaleFont(96),
-    height: scaleFont(96),
-    borderRadius: scaleFont(48),
-    borderWidth: Spacing.md,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  helpCardContent: {
-    flex: 1,
-  },
-  helpImage: {
-    width: scaleFont(98),
-    height: scaleFont(123),
-  },
-  helpCardTitle: {
-    ...SECTION_HEADING,
-    marginBottom: scaleFont(12),
-    color: '#FFF',
-  },
-  helpCardSubtitle: {
-    fontFamily: 'NotoSansDevanagari-Regular',
-    fontSize: FontSizes.body,
-    lineHeight: scaleLineHeight(18),
-    marginBottom: SECTION_CONTENT_GAP,
-    color: 'rgba(255,255,255,0.65)',
-  },
-  helpButtonsContainer: {
-    flexDirection: 'row',
-    gap: scaleFont(14),
-  },
-  helpButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: scaleFont(6),
-    minHeight: scaleFont(40),
-    paddingHorizontal: Spacing.xs,
-    borderRadius: scaleFont(8),
-  },
-  chatButton: {
-    backgroundColor: '#F7B500',
-  },
-  callButton: {
-    backgroundColor: '#273041',
-  },
-  helpButtonText: {
-    ...BOLD_BODY,
-    color: '#FFFFFF',
-    flexShrink: 1,
-  },
-  chatButtonText: {
-    color: '#0F0202',
   },
   benefitsBlock: {
     marginTop: SECTION_GAP,
-    paddingTop: Spacing.xxl + Spacing.md,
+    paddingTop: SECTION_GAP,
     paddingBottom: SECTION_GAP,
     paddingHorizontal: HP,
   },
   sectionHeaderMini: {
-    marginBottom: Spacing.xl,
+    marginBottom: SECTION_CONTENT_GAP,
     gap: Spacing.xs,
     alignItems: 'center',
   },
@@ -1304,7 +1167,7 @@ const styles = StyleSheet.create({
     marginHorizontal: -HP,
   },
   benefitSlides: {
-    paddingHorizontal: scaleFont(22),
+    paddingHorizontal: HP,
     gap: BENEFIT_GAP,
   },
   benefitOfferCard: {
@@ -1383,9 +1246,8 @@ const styles = StyleSheet.create({
   },
   // Spacing and sizes follow the reference's .pay-strip.
   noticeCard: {
-    marginTop: scaleFont(26),
-    alignSelf: 'center',
-    width: Math.round(SW * 345 / 390),
+    marginTop: SECTION_CONTENT_GAP,
+    alignSelf: 'stretch',
     backgroundColor: '#FFEAEA',
     borderRadius: BorderRadius.md,
     paddingVertical: scaleFont(13),
@@ -1416,11 +1278,11 @@ const styles = StyleSheet.create({
   },
   jobsGivenPrefix: {
     ...SECTION_HEADING,
-    marginHorizontal: scaleFont(39),
+    marginHorizontal: HP,
     lineHeight: scaleLineHeight(21),
   },
   jobsGivenNumber: {
-    marginLeft: scaleFont(33),
+    marginLeft: HP,
     marginTop: -Spacing.sm,
     marginBottom: -scaleFont(10),
     fontSize: scaleFont(78),
@@ -1453,7 +1315,7 @@ const styles = StyleSheet.create({
   jobsGivenStage: {
     // Only the glass overlaps the bottom of the photo, never the preceding section.
     marginTop: -Spacing.xl,
-    paddingHorizontal: WHY_INSET,
+    paddingHorizontal: HP,
   },
   jobsGivenBase: {
     position: 'absolute',
@@ -1465,6 +1327,24 @@ const styles = StyleSheet.create({
   glassClip: {
     borderRadius: Spacing.lg,
     overflow: 'hidden',
+    // XD drop shadow: y 8, blur 30.
+    boxShadow: '0 8px 30px rgba(0, 0, 0, 0.3)',
+  },
+  // Solid exactly where the blurred copy ends.
+  glassFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: scaleFont(8),
+    height: (WHY_BLUR_DEPTH - scaleFont(8)) * 2,
+  },
+  glassPhoto: {
+    // The portrait's size, moved down so its blur reaches as far into the glass as in the XD.
+    position: 'absolute',
+    width: SW * 0.99,
+    height: (SW * 0.99 * 1333) / 2000,
+    left: -HP,
+    top: WHY_BLUR_DEPTH - (SW * 0.99 * 1333) / 2000,
   },
   jobsGivenStats: {
     paddingHorizontal: scaleFont(30),
@@ -1486,13 +1366,17 @@ const styles = StyleSheet.create({
   jobsStatLabel: {
     flex: 1,
     paddingVertical: scaleFont(10),
+    // The XD's lines stop short of the card's right padding.
+    marginRight: scaleFont(22),
   },
   jobsStatDivider: {
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.14)',
+    borderBottomColor: 'rgba(0,0,0,0.15)',
   },
   jobsStatText: {
-    ...BOLD_BODY,
+    ...Typography.body,
+    fontFamily: 'NotoSansDevanagari-SemiBold',
+    fontWeight: '600',
     color: '#FFFFFF',
   },
   jobsStatDescription: {
@@ -1507,7 +1391,7 @@ const styles = StyleSheet.create({
   /* ── FAQ Section ── */
   faqSection: {
     marginTop: SECTION_GAP,
-    paddingHorizontal: HP / 2,
+    paddingHorizontal: HP,
   },
   faqDecorIcon: {
     position: 'absolute',
@@ -1519,9 +1403,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#ECF4FB80',
     borderRadius: BorderRadius.button,
     overflow: 'hidden',
-    paddingHorizontal: HP / 2,
-    paddingTop: Spacing.hp,
-    paddingBottom: Spacing.xl + Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
   },
   faqIllustration: {
     position: 'absolute',
@@ -1535,7 +1418,6 @@ const styles = StyleSheet.create({
     ...SECTION_HEADING,
     color: '#0091FF',
     letterSpacing: scaleFont(2),
-    marginBottom: Spacing.sm,
   },
   actionCtaPulse: {
     alignSelf: 'flex-start',

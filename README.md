@@ -127,13 +127,14 @@ Both light and dark mode are supported automatically via `useColorScheme()`.
 
 ### Install & Run
 
-In a development build, complete or skip onboarding, then tap **Developer
-preview: open Home without login** on the login screen. This in-memory preview
-does not authenticate or load account data. The name `Tanishka Gupta` and the
-`Onboarded` status in preview are display-only. Home shows `Location not set` when there
-is no job address. Tap **Job Location**, the pencil, or the address below
-the greeting to open the location editor. Authenticated features require a
-real login. Preview ends when the app restarts and is unavailable in release builds.
+The app opens only after login: enter your mobile number, then the SMS OTP
+(`/api/v1/vendor/auth/send-otp` and `/verify-otp`). The API host is
+`config.API_HOST` in `src/constants/config.ts`, currently a plain `http` address
+on the local network, so the phone must be able to reach that machine. Release
+builds block `http`, so switch to `https` before releasing. After the first login, the app
+asks for location permission and a job location before showing Home. Home shows
+`Location not set` when there is no job address. Tap **Job Location**, the
+pencil, or the address below the greeting to open the location editor.
 
 Open the profile menu from the **Home hamburger** or the **प्रोफाइल** tab.
 **Your Services** and the Jobs, Course and ID Card tabs are disabled until those
@@ -143,7 +144,7 @@ disabled until the backend provides a bank API. The file picker is a native modu
 app (`npm run android`) after pulling it. Expand **My Settings**
 for Job Location, Create Shift and, in development builds, Location Debug.
 Other unbuilt options are disabled. Use **My Account → लॉग आउट** to
-sign out or exit the developer preview.
+sign out.
 
 ```sh
 npm install

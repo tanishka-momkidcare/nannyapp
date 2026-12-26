@@ -1,7 +1,7 @@
 import axios, {AxiosError, InternalAxiosRequestConfig} from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {DeviceEventEmitter} from 'react-native';
-import {config1} from '../constants/config';
+import {config} from '../constants/config';
 
 export const ACCESS_TOKEN_KEY = '@nannyapp_access_token';
 export const REFRESH_TOKEN_KEY = '@nannyapp_refresh_token';
@@ -13,6 +13,9 @@ const Axios = axios.create({
   },
 });
 
+// Bank details and friends' phone numbers stay out of the logs.
+const isPrivate = (url = '') => /\/bank-accounts|\/referrals$/.test(url);
+
 // ─── Request interceptor: attach access token + log ──────────────────────────
 Axios.interceptors.request.use(async (reqConfig) => {
   const token = await AsyncStorage.getItem(ACCESS_TOKEN_KEY);
@@ -20,7 +23,7 @@ Axios.interceptors.request.use(async (reqConfig) => {
     reqConfig.headers.Authorization = `Bearer ${token}`;
   }
   if (__DEV__) {
-    console.log(`[API] ${reqConfig.method?.toUpperCase()} ${reqConfig.url}`, reqConfig.data ?? '');
+    console.log(`[API] ${reqConfig.method?.toUpperCase()} ${reqConfig.url}`, isPrivate(reqConfig.url) ? '' : reqConfig.data ?? '');
   }
   return reqConfig;
 });
@@ -47,7 +50,7 @@ function processQueue(error: unknown, token: string | null = null) {
 Axios.interceptors.response.use(
   response => {
     if (__DEV__) {
-      console.log(`[API] ${response.status} ${response.config.method?.toUpperCase()} ${response.config.url}`, response.data);
+      console.log(`[API] ${response.status} ${response.config.method?.toUpperCase()} ${response.config.url}`, isPrivate(response.config.url) ? '' : response.data);
     }
     return response;
   },
@@ -76,7 +79,7 @@ Axios.interceptors.response.use(
         if (!storedRefresh) throw new Error('No refresh token');
 
         const {data} = await axios.post(
-          `${config1.API_HOST}/api/v1/vendor/auth/refresh`,
+          `${config.API_HOST}/api/v1/vendor/auth/refresh`,
           {refreshToken: storedRefresh},
           {headers: {'Content-Type': 'application/json'}},
         );

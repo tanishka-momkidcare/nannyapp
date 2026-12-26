@@ -1,6 +1,5 @@
 import React, {useState} from 'react';
 import {
-  Image,
   LayoutAnimation,
   ScrollView,
   StyleSheet,
@@ -14,19 +13,15 @@ import LinearGradient from 'react-native-linear-gradient';
 import Svg, {Circle, Path, type SvgProps} from 'react-native-svg';
 import {ScreenWrapper} from '../../components/ScreenWrapper';
 import {ScreenHeader} from '../../components/ScreenHeader';
+import {SupportBanner} from '../../components/SupportBanner';
 import {useAuth, useTheme} from '../../context';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
-import {BorderRadius, FontSizes, Spacing, Typography, scaleFont, scaleLineHeight} from '../../constants';
+import {BorderRadius, FontSizes, Layout, Spacing, Typography, scaleFont, scaleLineHeight} from '../../constants';
 import type {AppStackParamList} from '../../navigation/types';
 import ProfileIcon from '../../assets/icons/profileTab.svg';
-import JobsIcon from '../../assets/icons/jobsTab.svg';
-import CourseIcon from '../../assets/icons/courseTab.svg';
-import IDCardIcon from '../../assets/icons/idCardTab.svg';
 import ApplicationsIcon from '../../assets/icons/documents.svg';
 import EarningsIcon from '../../assets/icons/earning.svg';
 import BankIcon from '../../assets/icons/bank.svg';
-import ChatIcon from '../../assets/icons/chat.svg';
-import PhoneIcon from '../../assets/icons/phone.svg';
 import GiftIcon from '../../assets/icons/giftBlue.svg';
 import InfoIcon from '../../assets/icons/info.svg';
 import LockIcon from '../../assets/icons/lock.svg';
@@ -34,7 +29,6 @@ import DocumentIcon from '../../assets/icons/document.svg';
 import BellIcon from '../../assets/icons/bell.svg';
 import LogoutIcon from '../../assets/icons/logout.svg';
 import DeleteIcon from '../../assets/icons/delete.svg';
-import menuSupport from '../../assets/menuSupport.png';
 
 type MenuProps = {withTabBar?: boolean};
 // Items without onPress are not built yet and render disabled.
@@ -72,6 +66,18 @@ function SettingsIcon(props: SvgProps) {
   );
 }
 
+// Square, so it lines up with the other menu icons.
+function GiftMenuIcon(props: SvgProps) {
+  return (
+    <Svg viewBox="0 0 24 24" {...props}>
+      <Path
+        fillRule="evenodd"
+        d="M3 7h8v4.5H3zM13 7h8v4.5h-8zM4 13h7v9H5a1 1 0 0 1-1-1zM13 13h7v8a1 1 0 0 1-1 1h-6zM8 1.5C5.8 1.5 5 4.4 6.6 6h5C11.2 3.4 9.9 1.5 8 1.5Zm.1 1.8c.7 0 1.2.6 1.5 1.3H8.100a.65.65 0 0 1 0-1.3ZM16 1.5c2.2 0 3 2.9 1.4 4.5h-5c.4-2.6 1.7-4.5 3.6-4.5Zm-.1 1.8c-.7 0-1.2.6-1.5 1.3h1.5a.65.65 0 0 0 0-1.3Z"
+      />
+    </Svg>
+  );
+}
+
 function PlusCircleIcon({fill, ...props}: SvgProps) {
   return (
     <Svg viewBox="0 0 24 24" {...props} fill="none" stroke={fill} strokeWidth={2}>
@@ -91,10 +97,10 @@ function LocationIcon(props: SvgProps) {
 
 function ProfileCard() {
   const {colors, isDark} = useTheme();
-  const {vendorName, vendorMobile, isDevPreview} = useAuth();
+  const {vendorName, vendorMobile} = useAuth();
   const name = vendorName?.trim();
   const initial = name?.charAt(0).toUpperCase();
-  const phone = isDevPreview ? null : vendorMobile ? `+91 ${vendorMobile}` : 'मोबाइल नंबर उपलब्ध नहीं है';
+  const phone = vendorMobile ? `+91 ${vendorMobile}` : 'मोबाइल नंबर उपलब्ध नहीं है';
 
   return (
     <TouchableOpacity
@@ -127,18 +133,17 @@ function ProfileCard() {
 
 type SectionProps = {
   title: string;
-  variant: 'services' | 'payments' | 'about' | 'account';
+  variant: 'payments' | 'about' | 'account';
   items: MenuItem[];
 };
 
 function MenuSection({title, variant, items}: SectionProps) {
   const {colors, isDark} = useTheme();
   const muted = isDark ? colors.textSecondary : colors.textMuted;
-  const plain = variant === 'services';
   return (
-    <View style={[styles.section, variant === 'payments' && styles.afterServices]}>
+    <View style={styles.section}>
       <Text accessibilityRole="header" style={[styles.sectionTitle, {color: colors.text}]}>{title}</Text>
-      <View style={[!plain && styles.card, !plain && isDark && {backgroundColor: colors.surface}, styles[variant]]}>
+      <View style={[styles.card, isDark && {backgroundColor: colors.surface}, styles[variant]]}>
         {items.map(({label, Icon, size = 18, detail, expanded, onPress}, index) => (
           <TouchableOpacity
             key={label}
@@ -150,7 +155,7 @@ function MenuSection({title, variant, items}: SectionProps) {
             style={[styles.row, !onPress && styles.disabled]}
             onPress={onPress}>
             {index > 0 && (
-              <View style={[styles.divider, plain && styles.serviceDivider, isDark && {backgroundColor: colors.border}]} />
+              <View style={[styles.divider, isDark && {backgroundColor: colors.border}]} />
             )}
             <View pointerEvents="none" style={styles.icon}>
               <Icon width={scaleFont(size)} height={scaleFont(size)} fill={colors.primary} />
@@ -169,48 +174,12 @@ function MenuSection({title, variant, items}: SectionProps) {
   );
 }
 
-function SupportAndReferral() {
+function SupportAndReferral({onRefer}: {onRefer: () => void}) {
   const {colors, isDark} = useTheme();
   return (
     <>
-      <View style={styles.support}>
-        <Text accessibilityRole="header" style={[styles.helpTitle, {color: colors.textDark}]}>
-          क्या आपको मदद चाहिए?
-        </Text>
-        <LinearGradient
-          colors={isDark ? ['#704957', '#554075'] : ['#C89189', '#B28AA0', '#9B81BA']}
-          start={{x: 0, y: 0}}
-          end={{x: 1, y: 0}}
-          style={styles.helpCard}>
-          <View style={styles.helpCopy}>
-            <Text style={styles.helpText}>हमारे जॉब सलाहकार आपकी मदद करने के लिए तैयार हैं।</Text>
-            <View style={styles.helpActions}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                disabled
-                style={[styles.helpTarget, styles.disabled]}>
-                <View style={[styles.helpButton, styles.chat]}>
-                  <ChatIcon width={FontSizes.body} height={FontSizes.body} color="#FFFFFF" />
-                  <Text style={styles.helpLabel}>चैट करें</Text>
-                </View>
-              </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityRole="button"
-                disabled
-                style={[styles.helpTarget, styles.disabled]}>
-                <View style={[styles.helpButton, styles.call]}>
-                  <PhoneIcon width={FontSizes.sm} height={FontSizes.sm} fill="#FFFFFF" />
-                  <Text style={styles.helpLabel}>कॉल करें</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </LinearGradient>
-        <View pointerEvents="none" style={styles.agent}>
-          <Image source={menuSupport} resizeMode="contain" accessible={false} style={styles.agentImage} />
-        </View>
-      </View>
-      <TouchableOpacity accessibilityRole="button" disabled style={[styles.referralAction, styles.disabled]}>
+      <SupportBanner style={styles.support} />
+      <TouchableOpacity accessibilityRole="button" style={styles.referralAction} onPress={onRefer}>
         <LinearGradient
           colors={isDark ? [colors.iconCircleBackground, colors.surface] : ['#DAE4F9', '#F6F8FD']}
           start={{x: 0, y: 0}}
@@ -267,23 +236,19 @@ export function ProfileMenu({withTabBar}: MenuProps) {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, withTabBar && styles.tabContent]}>
         <ProfileCard />
-        <MenuSection title="Your Services" variant="services" items={[
-          {label: 'नौकरियां', Icon: JobsIcon},
-          {label: 'कोर्स', Icon: CourseIcon},
-          {label: 'आईडी कार्ड', Icon: IDCardIcon},
-        ]} />
         <MenuSection title="Jobs & Payments" variant="payments" items={[
           {label: 'मेरे नौकरी आवेदन', Icon: ApplicationsIcon, size: 14},
           {label: 'मेरी कमाई', Icon: EarningsIcon},
           {label: 'बैंक खाता', Icon: BankIcon, onPress: () => navigation.navigate('BankAccount')},
+          {label: 'रेफर करें और कमाएं', Icon: GiftMenuIcon, onPress: () => navigation.navigate('ReferEarn')},
         ]} />
-        <SupportAndReferral />
+        <SupportAndReferral onRefer={() => navigation.navigate('ReferEarn')} />
         <MenuSection title="About" variant="about" items={[
           {label: 'My Settings', Icon: SettingsIcon, size: 21, expanded: settingsOpen, onPress: toggleSettings},
           ...(settingsOpen ? settings : []),
-          {label: 'About Mkc', Icon: InfoIcon},
-          {label: 'Privacy Policy', Icon: LockIcon, size: 22},
-          {label: 'Terms and Condition', Icon: DocumentIcon, size: 20},
+          {label: 'About Momkidcare', Icon: InfoIcon, onPress: () => navigation.navigate('About')},
+          {label: 'Privacy Policy', Icon: LockIcon, size: 22, onPress: () => navigation.navigate('Privacy')},
+          {label: 'Terms and Condition', Icon: DocumentIcon, size: 20, onPress: () => navigation.navigate('Terms')},
         ]} />
         <MenuSection title="My Account" variant="account" items={[
           {label: 'लॉग आउट', Icon: LogoutIcon, size: 16, onPress: signOut},
@@ -297,7 +262,7 @@ export function ProfileMenu({withTabBar}: MenuProps) {
 const styles = StyleSheet.create({
   flex: {flex: 1},
   disabled: {opacity: 0.4},
-  content: {paddingHorizontal: '7.69%', paddingTop: Spacing.md, paddingBottom: 48},
+  content: {paddingHorizontal: Spacing.lg, paddingTop: Spacing.md, paddingBottom: 48},
   tabContent: {paddingTop: Spacing.lg, paddingBottom: Spacing.tabBarSpace + Spacing.md},
   card: {backgroundColor: '#F9F9F9', borderRadius: BorderRadius.button},
   profile: {
@@ -337,13 +302,11 @@ const styles = StyleSheet.create({
   },
   name: {...Typography.h2, lineHeight: scaleLineHeight(25)},
   phone: {...Typography.caption, lineHeight: scaleLineHeight(16)},
-  section: {marginTop: 36},
-  afterServices: {marginTop: 21},
+  section: {marginTop: Layout.sectionGap},
   sectionTitle: {...Typography.body, fontSize: FontSizes.subtitle, letterSpacing: 0.3},
-  services: {backgroundColor: 'transparent'},
-  payments: {marginTop: 12, paddingTop: 8, paddingBottom: 20},
-  about: {marginTop: 12, paddingVertical: 5},
-  account: {marginTop: 12, paddingTop: 10, paddingBottom: 11},
+  payments: {marginTop: Layout.itemGap, paddingVertical: Spacing.sm},
+  about: {marginTop: Layout.itemGap, paddingVertical: Spacing.sm},
+  account: {marginTop: Layout.itemGap, paddingVertical: Spacing.sm},
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -363,37 +326,8 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: '#EBEBEB',
   },
-  serviceDivider: {backgroundColor: '#E7E7E7'},
-  support: {marginTop: 41},
-  helpTitle: {
-    ...Typography.bodyBold,
-    fontSize: scaleFont(15.5),
-    lineHeight: scaleLineHeight(22),
-    marginLeft: Spacing.md,
-    maxWidth: '55%',
-    marginBottom: scaleFont(5),
-  },
-  helpCard: {borderRadius: BorderRadius.button, minHeight: scaleFont(85), justifyContent: 'center'},
-  helpCopy: {marginLeft: Spacing.md, width: '53%', paddingTop: scaleFont(11)},
-  helpText: {...Typography.caption, lineHeight: scaleLineHeight(14), letterSpacing: -0.4, color: '#FFFFFF'},
-  helpActions: {flexDirection: 'row', flexWrap: 'wrap', gap: scaleFont(8)},
-  helpTarget: {minHeight: 44, justifyContent: 'center'},
-  helpButton: {
-    minHeight: scaleFont(34),
-    minWidth: scaleFont(80),
-    paddingHorizontal: scaleFont(8),
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: scaleFont(5),
-    borderRadius: scaleFont(7),
-  },
-  chat: {backgroundColor: '#F7B500'},
-  call: {backgroundColor: '#273041'},
-  helpLabel: {...Typography.caption, fontSize: FontSizes.sm2, fontWeight: '600', color: '#FFFFFF'},
-  agent: {position: 'absolute', right: Spacing.sm, bottom: 0, width: '34.55%', aspectRatio: 1},
-  agentImage: {width: '100%', height: '100%'},
-  referralAction: {marginTop: 48},
+  support: {marginTop: Layout.sectionGap},
+  referralAction: {marginTop: Layout.sectionGap},
   referral: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -401,7 +335,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     paddingLeft: scaleFont(18),
     paddingRight: scaleFont(12),
-    paddingVertical: scaleFont(9),
+    paddingVertical: Spacing.md,
   },
   referralTitle: {...Typography.bodyBold, fontSize: FontSizes.sm2, letterSpacing: -0.3},
   referralText: {...Typography.caption, lineHeight: scaleLineHeight(15), letterSpacing: -0.4, color: '#2D3142'},

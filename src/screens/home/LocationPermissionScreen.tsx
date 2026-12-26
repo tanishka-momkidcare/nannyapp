@@ -9,7 +9,6 @@
 
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
-  ActivityIndicator,
   Animated,
   AppState,
   Dimensions,
@@ -20,17 +19,17 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Svg, {Circle, Defs, ClipPath, G, Path} from 'react-native-svg';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useAuth, useTheme} from '../../context';
-import {FontSizes, BorderRadius} from '../../constants';
+import {FontSizes, BorderRadius, Spacing} from '../../constants';
 import {MKCLogoIconBlue} from '../../assets/images/MKCLogoIconBlue';
 import {LoginScreenMomWithBaby} from '../../assets/images/LoginScreenMomWithBaby';
 import {BottomRightDecoration} from '../../components/BottomRightDecoration';
+import {Button} from '../../components/Button';
 import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
 
 const {width: SW} = Dimensions.get('window');
@@ -297,20 +296,13 @@ export function LocationPermissionScreen() {
         <View style={{flex: 1}} />
 
         {/* ── CTA ── */}
-        <TouchableOpacity
-          style={[st.ctaBtn, {backgroundColor: colors.iconBlue, shadowColor: colors.primary}]}
-          activeOpacity={0.85}
+        <Button
+          label={buttonLabel}
+          loading={loading}
+          icon={<Ionicons name={buttonIcon} size={18} color={colors.textInverse} />}
+          style={st.ctaBtn}
           onPress={handlePress}
-          disabled={loading}>
-          {loading ? (
-            <ActivityIndicator color={colors.buttonPrimaryText} />
-          ) : (
-            <View style={st.ctaBtnInner}>
-              <Ionicons name={buttonIcon} size={18} color={colors.buttonPrimaryText} style={{marginRight: 8}} />
-              <Text style={[st.ctaText, {color: colors.buttonPrimaryText}]}>{buttonLabel}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
+        />
       </Animated.View>
 
       <BottomRightDecoration icon={<LoginScreenBottomIcon width={280} height={280} />} />
@@ -321,7 +313,7 @@ export function LocationPermissionScreen() {
 /* ── Styles ── */
 const st = StyleSheet.create({
   safe: {flex: 1},
-  body: {flex: 1, alignItems: 'center', paddingHorizontal: 24},
+  body: {flex: 1, alignItems: 'center', paddingHorizontal: Spacing.lg},
 
   heroSection: {alignItems: 'center', justifyContent: 'center', height: SW * 0.72, marginTop: 8},
 
@@ -338,20 +330,8 @@ const st = StyleSheet.create({
   },
 
   ctaBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    height: 54,
-    borderRadius: BorderRadius.button,
     marginBottom: 32,
-    elevation: 3,
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
   },
-  ctaBtnInner: {flexDirection: 'row', alignItems: 'center'},
-  ctaText: {fontSize: FontSizes.button, fontWeight: '700'},
 
   instructionCard: {width: '100%', padding: 20, borderRadius: BorderRadius.xxl, marginTop: 16},
   instructionTitle: {fontSize: FontSizes.subtitle, fontWeight: '700', marginBottom: 16},

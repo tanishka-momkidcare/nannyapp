@@ -19,6 +19,7 @@ import {FontSizes, BorderRadius} from '../../constants';
 import type {AuthStackParamList} from '../../navigation/types';
 import {LoginScreenMomWithBaby} from '../../assets/images/LoginScreenMomWithBaby';
 import {BottomRightDecoration} from '../../components/BottomRightDecoration';
+import {Button} from '../../components/Button';
 import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
 import {verifyOtp} from '../../services/authApi';
 
@@ -142,27 +143,13 @@ export function LocationSelectionScreen({route, navigation}: Props) {
         <View style={{flex: 1}} />
 
         {/* ── CTA ── */}
-        <TouchableOpacity
-          style={[
-            s.ctaBtn,
-            {
-              backgroundColor: selectedArea && !submitting ? colors.iconBlue : colors.buttonDisabled,
-            },
-            selectedArea && !submitting
-              ? [s.ctaShadow, {shadowColor: colors.primary}]
-              : null,
-          ]}
-          activeOpacity={0.85}
+        <Button
+          label={submitting ? 'कृपया प्रतीक्षा करें...' : 'आगे बढ़ें'}
+          arrow
+          disabled={!selectedArea || submitting}
+          style={s.ctaBtn}
           onPress={handleProceed}
-          disabled={!selectedArea || submitting}>
-          <Text
-            style={[
-              s.ctaText,
-              {color: selectedArea && !submitting ? colors.buttonPrimaryText : colors.buttonDisabledText},
-            ]}>
-            {submitting ? 'कृपया प्रतीक्षा करें...' : 'आगे बढ़ें'}
-          </Text>
-        </TouchableOpacity>
+        />
       </Animated.View>
 
       <BottomRightDecoration
@@ -216,18 +203,6 @@ const s = StyleSheet.create({
   },
 
   ctaBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    height: 54,
-    borderRadius: BorderRadius.button,
     marginBottom: 32,
   },
-  ctaShadow: {
-    elevation: 3,
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-  },
-  ctaText: {fontSize: FontSizes.button, fontWeight: '700'},
 });

@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>nannyApp</string>
+	<string>Momkidcare</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -33,14 +33,16 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Momkidcare needs the microphone so you can send voice messages in the support chat.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>MomKidCare needs your location to verify attendance at client locations and track your shift.</string>
+	<string>Momkidcare needs your location to verify attendance at client locations and track your shift.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>MomKidCare needs background location access to monitor geofence attendance and send location updates during your shift.</string>
+	<string>Momkidcare needs background location access to monitor geofence attendance and send location updates during your shift.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
-	<string>MomKidCare needs background location access to monitor geofence attendance during your shift.</string>
+	<string>Momkidcare needs background location access to monitor geofence attendance during your shift.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>MomKidCare uses motion data to detect your activity (walking, still, driving) for battery-efficient tracking.</string>
+	<string>Momkidcare uses motion data to detect your activity (walking, still, driving) for battery-efficient tracking.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

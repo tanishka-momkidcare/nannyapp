@@ -17,11 +17,11 @@ const ICON_SIZE = scaleFont(24);
 const PILL_INSET = 14;
 const PILL_HEIGHT = Spacing.tabBarSpace - PILL_INSET;
 const INDICATOR_INSET = 4;
-const TABS: Record<string, {Icon: React.FC<SvgProps>; label: string; disabled?: boolean}> = {
+const TABS: Record<string, {Icon: React.FC<SvgProps>; label: string}> = {
   Home: {Icon: HomeIcon, label: 'होम'},
-  Jobs: {Icon: JobsIcon, label: 'नौकरियां', disabled: true},
-  IDCard: {Icon: IDCardIcon, label: 'आईडी कार्ड', disabled: true},
-  Course: {Icon: CourseIcon, label: 'कोर्स', disabled: true},
+  Jobs: {Icon: JobsIcon, label: 'नौकरियां'},
+  IDCard: {Icon: IDCardIcon, label: 'आईडी कार्ड'},
+  Course: {Icon: CourseIcon, label: 'कोर्स'},
   Profile: {Icon: ProfileIcon, label: 'प्रोफाइल'},
 };
 
@@ -103,7 +103,6 @@ export function GlassPillTabBar({state, navigation}: BottomTabBarProps) {
           const Icon = TABS[route.name]?.Icon;
           const label = TABS[route.name]?.label ?? route.name;
           const color = isFocused ? colors.primary : inactiveColor;
-          const disabled = TABS[route.name]?.disabled;
 
           const onPress = () => {
             const event = navigation.emit({
@@ -122,11 +121,10 @@ export function GlassPillTabBar({state, navigation}: BottomTabBarProps) {
               accessibilityRole="button"
               accessibilityState={{selected: isFocused}}
               accessibilityLabel={label}
-              disabled={disabled}
               onPress={onPress}
               onLongPress={() => navigation.emit({type: 'tabLongPress', target: route.key})}
               activeOpacity={0.7}
-              style={[styles.tabItem, disabled && styles.disabledTab]}>
+              style={styles.tabItem}>
               <Animated.View style={[styles.tabContent, {transform: [{scale: scaleAnims[index]}]}]}>
                 {Icon && <Icon width={ICON_SIZE} height={ICON_SIZE} fill={color} />}
                 <Text
@@ -185,9 +183,6 @@ const styles = StyleSheet.create({
   tabContent: {
     alignItems: 'center',
     gap: 3,
-  },
-  disabledTab: {
-    opacity: 0.4,
   },
   tabLabel: {
     fontSize: FontSizes.sm,

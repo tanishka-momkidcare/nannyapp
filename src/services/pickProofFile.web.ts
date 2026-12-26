@@ -4,7 +4,7 @@ import type {ProofFile} from './pickProofFile';
 type FileInput = {
   type: string;
   accept: string;
-  files: {[index: number]: {name: string; size: number} | undefined} | null;
+  files: {[index: number]: {name: string; size: number; type: string} | undefined} | null;
   onchange: (() => void) | null;
   oncancel: (() => void) | null;
   click: () => void;
@@ -19,7 +19,7 @@ export function pickProofFile(): Promise<ProofFile | null> {
     input.accept = 'image/*,application/pdf';
     input.onchange = () => {
       const file = input.files?.[0];
-      resolve(file ? {uri: URL.createObjectURL(file), name: file.name, size: file.size} : null);
+      resolve(file ? {uri: URL.createObjectURL(file), name: file.name, size: file.size, type: file.type, file} : null);
     };
     input.oncancel = () => resolve(null);
     input.click();

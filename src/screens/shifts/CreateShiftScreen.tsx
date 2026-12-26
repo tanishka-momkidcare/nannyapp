@@ -31,9 +31,10 @@ import Geolocation from '@react-native-community/geolocation';
 import Svg, {Path} from 'react-native-svg';
 import {useAuth, useTheme} from '../../context';
 import {ScreenHeader} from '../../components/ScreenHeader';
+import {Button} from '../../components/Button';
 import {useLocationTrackingContext} from '../../context/LocationTrackingContext';
-import {GOOGLE_MAPS_API_KEY, reverseGeocode, config1} from '../../constants/config';
-import {FontSizes, scaleLineHeight} from '../../constants';
+import {GOOGLE_MAPS_API_KEY, reverseGeocode, config} from '../../constants/config';
+import {FontSizes, Spacing, scaleLineHeight} from '../../constants';
 import Axios from '../../services/Axios';
 import {addJobLocation} from '../../services/jobLocationApi';
 
@@ -159,7 +160,7 @@ export function CreateShiftScreen() {
         locationType: 'HOME',
       });
 
-      const {data} = await Axios.post(`${config1.API_HOST}/api/v1/location/shifts`, {
+      const {data} = await Axios.post(`${config.API_HOST}/api/v1/location/shifts`, {
         nannyId: vendorId,
         clientLatitude: selectedLocation.latitude,
         clientLongitude: selectedLocation.longitude,
@@ -382,18 +383,13 @@ export function CreateShiftScreen() {
         </View>
 
         {/* Create Button */}
-        <TouchableOpacity
-          style={[
-            st.createBtn,
-            {backgroundColor: selectedLocation ? '#1B7FF6' : '#6B7280'},
-          ]}
-          onPress={handleCreateShift}
+        <Button
+          label={submitting ? 'Creating...' : 'शिफ्ट बनाएं और ट्रैकिंग शुरू करें'}
+          block
           disabled={!selectedLocation || submitting}
-          activeOpacity={0.8}>
-          <Text style={st.createBtnText}>
-            {submitting ? 'Creating...' : 'शिफ्ट बनाएं और ट्रैकिंग शुरू करें'}
-          </Text>
-        </TouchableOpacity>
+          style={st.createBtn}
+          onPress={handleCreateShift}
+        />
       </View>
     </SafeAreaView>
   );
@@ -406,8 +402,8 @@ const st = StyleSheet.create({
   searchOverlay: {
     position: 'absolute',
     top: 12,
-    left: 12,
-    right: 12,
+    left: Spacing.lg,
+    right: Spacing.lg,
     zIndex: 5,
   },
   searchIconWrap: {
@@ -418,7 +414,7 @@ const st = StyleSheet.create({
   },
   locateBtn: {
     position: 'absolute',
-    right: 12,
+    right: Spacing.lg,
     bottom: 12,
     width: 44,
     height: 44,
@@ -433,8 +429,8 @@ const st = StyleSheet.create({
   locationInfo: {
     position: 'absolute',
     bottom: 12,
-    left: 12,
-    right: 64,
+    left: Spacing.lg,
+    right: Spacing.lg + 52,
     padding: 10,
     borderRadius: 10,
     ...Platform.select({
@@ -445,7 +441,7 @@ const st = StyleSheet.create({
   locationAddr: {fontSize: FontSizes.sm2, fontWeight: '600', lineHeight: scaleLineHeight(18)},
   locationCoord: {fontSize: FontSizes.xs, marginTop: 2, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace'},
   sheet: {
-    paddingHorizontal: 16,
+    paddingHorizontal: Spacing.lg,
     paddingTop: 14,
     paddingBottom: Platform.OS === 'ios' ? 24 : 16,
     borderTopLeftRadius: 20,
@@ -465,10 +461,6 @@ const st = StyleSheet.create({
   },
   chipText: {fontSize: FontSizes.sm2, fontWeight: '600'},
   createBtn: {
-    paddingVertical: 15,
-    borderRadius: 14,
-    alignItems: 'center',
     marginTop: 4,
   },
-  createBtnText: {color: '#fff', fontSize: FontSizes.input2, fontWeight: '700'},
 });

@@ -1,5 +1,6 @@
 import React from 'react';
-import LoginMomBaby from '../LoginScreenMomWithBaby.svg';
+import {Image} from 'react-native';
+import loginMomWithBaby from '../loginMomWithBaby.webp';
 
 interface Props {
   width?: number;
@@ -7,5 +8,5 @@ interface Props {
 }
 
 export function LoginScreenMomWithBaby({width = 200, height = 200}: Props) {
-  return <LoginMomBaby width={width} height={height} />;
+  return <Image source={loginMomWithBaby} resizeMode="contain" resizeMethod="resize" style={{width, height}} />;
 }

@@ -7,7 +7,7 @@
  */
 
 import Axios from './Axios';
-import {config1} from '../constants/config';
+import {config} from '../constants/config';
 
 // ─── Vendor Home ─────────────────────────────────────────────────────────────
 
@@ -27,9 +27,32 @@ export interface VendorHomeData {
     lastName: string;
     mobile: string;
     email?: string;
+    // CRM Category, e.g. "Qualified"; null until one is set.
+    category: string | null;
+    // For the ID card. Not sent by the server yet.
+    vendorCode?: string | null;
+    photoUrl?: string | null;
+    services?: string[];
+    age?: number | null;
+    serviceStartDate?: string | null;
   };
   primaryLocation: VendorHomeLocation | null;
   secondaryLocations: VendorHomeLocation[];
+  // Not sent yet; null will mean she has no client right now.
+  currentClient?: CurrentClient | null;
+}
+
+/** Dates are YYYY-MM-DD and times HH:mm. */
+export interface CurrentClient {
+  name: string;
+  address: string;
+  mobile: string;
+  service: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  sessions: number | null;
+  dutyStart: string | null;
+  dutyEnd: string | null;
 }
 
 interface ApiResponse<T = unknown> {
@@ -59,7 +82,7 @@ export interface LoginLocation {
 
 async function request<T>(path: string, body: Record<string, unknown>): Promise<ApiResponse<T>> {
   try {
-    const { data } = await Axios.post<ApiResponse<T>>(`${config1.API_HOST}${path}`, body);
+    const { data } = await Axios.post<ApiResponse<T>>(`${config.API_HOST}${path}`, body);
 
     if (!data.success) {
       throw new Error(data.message || 'API error');
@@ -105,7 +128,7 @@ export async function verifyOtp(
 
 export async function fetchVendorHome(): Promise<VendorHomeData> {
   const { data } = await Axios.get<ApiResponse<VendorHomeData>>(
-    `${config1.API_HOST}/api/v1/vendor/home`,
+    `${config.API_HOST}/api/v1/vendor/home`,
   );
 
   if (!data.success || !data.data) {
@@ -120,7 +143,7 @@ export async function fetchVendorHome(): Promise<VendorHomeData> {
 /** Invalidate the refresh token on the server (single device). */
 export async function logoutVendor(refreshToken: string): Promise<void> {
   try {
-    await Axios.post(`${config1.API_HOST}/api/v1/vendor/auth/logout`, {refreshToken});
+    await Axios.post(`${config.API_HOST}/api/v1/vendor/auth/logout`, {refreshToken});
   } catch {
     // Best-effort — always clear local state even if request fails
   }
@@ -129,7 +152,7 @@ export async function logoutVendor(refreshToken: string): Promise<void> {
 /** Invalidate all refresh tokens for this vendor (all devices). Requires valid access token. */
 export async function logoutAllVendor(): Promise<void> {
   try {
-    await Axios.post(`${config1.API_HOST}/api/v1/vendor/auth/logout-all`);
+    await Axios.post(`${config.API_HOST}/api/v1/vendor/auth/logout-all`);
   } catch {
     // Best-effort
   }

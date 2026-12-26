@@ -17,9 +17,10 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { BottomRightDecoration } from '../../components/BottomRightDecoration';
+import { Button } from '../../components/Button';
 import Svg, { Path } from 'react-native-svg';
 import { useAuth, useTheme } from '../../context';
-import { FontSizes, BorderRadius } from '../../constants';
+import { FontSizes, BorderRadius, Spacing } from '../../constants';
 import type { AuthStackParamList } from '../../navigation/types';
 import { sendOtp, verifyOtp } from '../../services/authApi';
 import { LoginScreenMomWithBaby } from '../../assets/images/LoginScreenMomWithBaby';
@@ -302,36 +303,14 @@ export function OTPScreen({ route, navigation }: Props) {
         <View style={styles.flex} />
 
         {/* ── Verify button ── */}
-        <TouchableOpacity
-          style={[
-            styles.button,
-            {
-              backgroundColor: filled ? colors.iconBlue : colors.buttonDisabled,
-            },
-          ]}
-          onPress={handleVerify}
-          activeOpacity={0.85}
+        <Button
+          label="सत्यापित करें"
+          arrow
           disabled={!filled}
-        >
-          <View style={styles.buttonContent}>
-            <GreyLockIcon
-              width={15}
-              height={15}
-              color={filled ? colors.buttonPrimaryText : undefined}
-              style={{ marginRight: 8 }}
-            />
-            <Text
-              style={[
-                styles.buttonText,
-                {
-                  color: filled ? colors.buttonPrimaryText : colors.buttonDisabledText,
-                },
-              ]}
-            >
-              सत्यापित करें ›
-            </Text>
-          </View>
-        </TouchableOpacity>
+          icon={<GreyLockIcon width={15} height={15} color={filled ? '#FFFFFF' : undefined} />}
+          style={styles.button}
+          onPress={handleVerify}
+        />
       </KeyboardAwareScrollView>
 
       {/* ── Bottom-right decorative icon ── */}
@@ -371,7 +350,7 @@ const styles = StyleSheet.create({
     color: '#DC2626',
     fontSize: 13,
     fontWeight: '600',
-    marginHorizontal: 24,
+    marginHorizontal: Spacing.lg,
     marginBottom: 8,
   },
   logoIcon: {
@@ -411,13 +390,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: FontSizes.title,
     fontWeight: '800',
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
     marginBottom: 4,
     lineHeight: 28,
   },
   subtitle: {
     fontSize: FontSizes.caption,
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
     marginBottom: 8,
   },
 
@@ -435,11 +414,11 @@ const styles = StyleSheet.create({
   otpRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginHorizontal: 24,
+    marginHorizontal: Spacing.lg,
     marginBottom: 10,
   },
   otpBox: {
-    width: (width - 48 - 30) / OTP_LENGTH,
+    width: (width - 2 * Spacing.lg - 30) / OTP_LENGTH,
     height: 54,
     borderRadius: BorderRadius.button,
     fontSize: FontSizes.h2,
@@ -450,7 +429,7 @@ const styles = StyleSheet.create({
   resendRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
     marginBottom: 28,
   },
   resendQuestion: {
@@ -463,20 +442,7 @@ const styles = StyleSheet.create({
 
   /* ── Button ── */
   button: {
-    borderRadius: BorderRadius.button,
-    height: 54,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: 48,
-  },
-  buttonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonText: {
-    fontSize: FontSizes.button,
-    fontWeight: '700',
+    marginHorizontal: Spacing.lg,
   },
 
   /* ── Modal ── */

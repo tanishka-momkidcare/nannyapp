@@ -1,20 +1,15 @@
 import Config from 'react-native-config';
 
-// ─── API Configs ─────────────────────────────────────────────────────────────
-// Use config1.API_HOST for dev, config2 for staging, config3 for prod.
-// Mix and match per API call as needed.
+// ─── API Config ──────────────────────────────────────────────────────────────
 
-export const config1 = {
-
-  API_HOST: 'https://d2ed-49-205-177-253.ngrok-free.app',
-};
-
-export const config2 = {
-  API_HOST: 'https://staging.api.momkidcare.com',
-};
-
-export const config3 = {
-  API_HOST: 'https://api.momkidcare.com',
+export const config = {
+  API_HOST: 'http://192.168.1.16:3000',
+  // The website's own support chatbot (vms.momkidcare.com/widget.js), opened inside the app.
+  CHAT_URL:
+    'https://vms.momkidcare.com/widget-chat' +
+    '?key=MKC_6581279c25e22a4adc7eb50d' +
+    '&host=https%3A%2F%2Fvms.momkidcare.com' +
+    '&channelId=69089f0e5d1c0614432b1569',
 };
 
 // ─── Google Maps ─────────────────────────────────────────────────────────────

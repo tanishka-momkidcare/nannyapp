@@ -1,293 +1,126 @@
-import React, { useRef, useState } from 'react';
+import React, {useState} from 'react';
 import {
-  Dimensions,
-  FlatList,
+  Image,
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
-  ViewToken,
+  type LayoutChangeEvent,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
-import Svg, { Path } from 'react-native-svg';
-import { useAuth, useTheme } from '../../context';
-import { FontSizes, BorderRadius, scaleLineHeight } from '../../constants';
-import NannyImage from '../../assets/Group 13273.svg';
+import Svg, {Path} from 'react-native-svg';
+import {useAuth, useTheme} from '../../context';
+import {Spacing, Typography} from '../../constants';
+import welcomeNanny from '../../assets/welcomeNanny.webp';
 import BlueShieldIcon from '../../assets/BlueShield.svg';
-import { MKCLogoIconBlue } from '../../assets/images/MKCLogoIconBlue';
-import { MKCLogo } from '../../assets/images/MKCLogo';
+import {MKCLogoIconBlue} from '../../assets/images/MKCLogoIconBlue';
+import {MKCLogo} from '../../assets/images/MKCLogo';
 
-const { width: SW, height: SH } = Dimensions.get('window');
-
-const HERO_H = SH * 0.42;
-
-type SlideConfig = {
-  id: string;
-  badge: string;
-  title: string;
-  description: string;
-};
-
-const SLIDES: SlideConfig[] = [
-  {
-    id: '1',
-    badge: '100% वेरिफाइड जॉब्स',
-    title: 'अपने क्षेत्र में काम ढूंढें !',
-    description: ' मां और बच्चे की देखभाल के काम में\nअपना करियर बनाएं।',
-  },
-];
-
-/* -- Shield icon for badge -- */
+// The XD "Splash screen" frame. Everything is placed at its XD position and scaled to the phone.
+const FRAME_WIDTH = 390;
+const FRAME_HEIGHT = 844;
+const NAVY = '#1A3B70';
+// Large system fonts may grow the text a little, but not enough to collide.
+const MAX_FONT_SCALE = 1.2;
+// Where the photo is cut off in the artwork (843 of 1075 px), so the badge meets it with no gap.
+const PHOTO_BOTTOM = 130 + (415 * 843) / 1075;
 
 export function WelcomeScreen() {
-  const { completeOnboarding } = useAuth();
-  const { colors, isDark } = useTheme();
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const flatListRef = useRef<FlatList>(null);
+  const {completeOnboarding} = useAuth();
+  const {colors, isDark} = useTheme();
+  const window = useWindowDimensions();
+  const [size, setSize] = useState({width: window.width, height: window.height});
+  const s = Math.min(size.width / FRAME_WIDTH, size.height / FRAME_HEIGHT);
+  const text = {color: isDark ? colors.text : NAVY};
 
-  const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
-      if (viewableItems.length > 0 && viewableItems[0].index != null) {
-        setCurrentIndex(viewableItems[0].index);
-      }
-    },
-  ).current;
-
-  function handleNext() {
-    if (currentIndex < SLIDES.length - 1) {
-      flatListRef.current?.scrollToIndex({ index: currentIndex + 1 });
-    } else {
-      completeOnboarding();
-    }
+  function onLayout({nativeEvent: {layout}}: LayoutChangeEvent) {
+    setSize({width: layout.width, height: layout.height});
   }
 
   return (
     <LinearGradient
-      colors={isDark ? [colors.background, colors.surface] : ['#FFFFFF', '#C4D9FA']}
-      start={{ x: 0.4, y: 0 }}
-      end={{ x: 0.6, y: 1 }}
-      style={st.container}>
-      <SafeAreaView style={st.container}>
-        <StatusBar
-          barStyle={isDark ? 'light-content' : 'dark-content'}
-          backgroundColor={colors.onboardingBackground}
+      // Sampled from the XD frame.
+      colors={isDark
+        ? [colors.background, colors.surface]
+        : ['#FCFDFF', '#F1F6FE', '#E5EFFD', '#D4E1FC', '#CAD7FA']}
+      locations={isDark ? [0, 1] : [0, 0.24, 0.5, 0.76, 1]}
+      start={{x: 0.62, y: 0}}
+      end={{x: 0.38, y: 1}}
+      style={st.screen}
+      onLayout={onLayout}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
+      <View style={{width: FRAME_WIDTH * s, height: FRAME_HEIGHT * s}}>
+        <View pointerEvents="none" style={[st.absolute, {left: -22 * s, top: 36 * s, opacity: 0.45}]}>
+          <MKCLogoIconBlue width={96 * s} height={96 * s} />
+        </View>
+        <View style={[st.absolute, st.centered, {top: 50 * s}]}>
+          <MKCLogo width={80 * s} height={40 * s} />
+        </View>
+        <Image
+          source={welcomeNanny}
+          resizeMode="contain"
+          resizeMethod="resize"
+          accessible={false}
+          style={[st.absolute, {left: -1 * s, top: 130 * s, width: 425 * s, height: 415 * s}]}
         />
-        <View style={st.logoRow}>
-          <MKCLogo width={80} height={40} style={st.logoText} />
+        <View
+          style={[
+            st.absolute,
+            st.badge,
+            {left: 78 * s, top: (PHOTO_BOTTOM - 1) * s, width: 232 * s, height: 48 * s, borderRadius: 12 * s, gap: 9 * s},
+            isDark && {backgroundColor: colors.card},
+          ]}>
+          <BlueShieldIcon width={16 * s} height={19 * s} />
+          <Text maxFontSizeMultiplier={1} style={[Typography.notoHeading4, text]}>
+            <Text style={st.number}>100%</Text> वेरिफाइड जॉब्स
+          </Text>
         </View>
-        <View style={st.heroSection}>
-          <View style={st.nannyWrap}>
-            <NannyImage width={SW * 1.02} height={HERO_H * 1.2} />
-          </View>
-          <View
-            style={[
-              st.badge,
-              {
-                backgroundColor: isDark ? colors.card : '#FFFFFF',
-                shadowColor: colors.shadow,
-              },
-            ]}>
-            <BlueShieldIcon width={18} height={18} />
-            <Text style={[st.badgeText, { color: colors.textDark }]}>{SLIDES[0].badge}</Text>
-          </View>
+        <View style={[st.absolute, st.copy, {top: 518 * s}]}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[Typography.notoHeading2, st.center, text]}>
+            अपने क्षेत्र में काम ढूंढें !
+          </Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[Typography.notoSubheading3, st.center, text]}>
+            {'मां और बच्चे की देखभाल के काम में\nअपना करियर बनाएं।'}
+          </Text>
         </View>
-        <FlatList
-          ref={flatListRef}
-          data={SLIDES}
-          horizontal
-          pagingEnabled
-          scrollEnabled={SLIDES.length > 1}
-          showsHorizontalScrollIndicator={false}
-          keyExtractor={item => item.id}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={{ viewAreaCoveragePercentThreshold: 50 }}
-          style={st.flatList}
-          renderItem={({ item }) => (
-            <View style={[st.slide, { width: SW }]}>
-              <Text style={[st.title, { color: colors.textDark }]}>{item.title}</Text>
-              <Text style={[st.description, { color: colors.textDark }]}>
-                {item.description}
-              </Text>
-            </View>
-          )}
-        />
-
-        {/* -- Footer -- */}
-        <View style={st.footer}>
-          {/* Pagination dots � only show when multiple slides */}
-          {SLIDES.length > 1 && (
-            <View style={st.pagination}>
-              {SLIDES.map((_, i) => (
-                <View
-                  key={i}
-                  style={[
-                    st.dot,
-                    {
-                      width: i === currentIndex ? 22 : 8,
-                      backgroundColor:
-                        i === currentIndex
-                          ? colors.primary
-                          : colors.dotInactive,
-                    },
-                  ]}
-                />
-              ))}
-            </View>
-          )}
-
-          {/* CTA Button */}
-          <TouchableOpacity
-            style={[
-              st.button,
-              {
-                backgroundColor: colors.accent,
-              },
-            ]}
-            onPress={handleNext}
-            activeOpacity={0.85}>
-            <View style={st.buttonContent}>
-              <Text style={[st.buttonText, { color: colors.buttonPrimaryText }]}>
-                {currentIndex === SLIDES.length - 1
-                  ? 'अंदर शुरू करें'
-                  : 'आगे बढ़ें'}
-              </Text>
-              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                <Path
-                  d="M9 6l6 6-6 6"
-                  stroke={colors.buttonPrimaryText}
-                  strokeWidth={2.5}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </Svg>
-            </View>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+        <TouchableOpacity
+          accessibilityRole="button"
+          activeOpacity={0.85}
+          hitSlop={8}
+          style={[
+            st.absolute,
+            st.button,
+            {left: 96 * s, top: 690 * s, width: 198 * s, height: 44 * s, borderRadius: 10 * s, gap: 8 * s},
+          ]}
+          onPress={completeOnboarding}>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[Typography.notoHeading4, st.buttonText]}>
+            आइए शुरू करें
+          </Text>
+          <Svg width={12 * s} height={12 * s} viewBox="0 0 24 24" fill="none">
+            <Path d="M8 4l8 8-8 8" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
+        </TouchableOpacity>
+      </View>
     </LinearGradient>
   );
 }
 
 const st = StyleSheet.create({
-  container: { flex: 1, },
-
-  /* -- Logo -- */
-  logoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 40,
-    paddingBottom: 40,
-  },
-  logoText: {
-    marginLeft: -12,
-    marginTop: 2,
-  },
-
-  /* -- Hero -- */
-  heroSection: {
-    height: HERO_H,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  blobWrap: {
-    position: 'absolute',
-  },
-  decorDots: {
-    position: 'absolute',
-    right: SW * 0.1,
-    top: HERO_H * 0.08,
-    zIndex: 2,
-  },
-  nannyWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1,
-  },
-
-  /* -- Slides -- */
-  flatList: { flexGrow: 0 },
-  slide: {
-    paddingHorizontal: 24,
-    paddingTop: 8,
-    paddingBottom: 4,
-    alignItems: 'center',
-  },
-
-  /* -- Badge -- */
+  screen: {flex: 1, alignItems: 'center'},
+  absolute: {position: 'absolute'},
+  centered: {left: 0, right: 0, alignItems: 'center'},
+  copy: {left: 0, right: 0, gap: Spacing.sm},
+  center: {textAlign: 'center'},
+  number: {fontFamily: 'GolosText-Medium'},
   badge: {
-    position: 'absolute',
-    bottom: 21,
-    zIndex: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
-    borderRadius: BorderRadius.button,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    elevation: 4,
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-  },
-  badgeText: {
-    fontSize: FontSizes.body,
-    fontFamily: 'NotoSansDevanagari-SemiBold',
-    marginLeft: 8,
-  },
-
-  /* -- Text -- */
-  title: {
-    fontSize: FontSizes.h3,
-    fontFamily: 'NotoSansDevanagari-SemiBold',
-    textAlign: 'center',
-    marginBottom: 4,
-    lineHeight: scaleLineHeight(24),
-  },
-  description: {
-    fontSize: FontSizes.subtitle,
-    fontFamily: 'NotoSansDevanagari-Medium',
-    textAlign: 'center',
-    lineHeight: scaleLineHeight(20),
-    letterSpacing: 0,
-  },
-
-  /* -- Footer -- */
-  footer: {
-    paddingHorizontal: 32,
-    paddingBottom: 30,
-    paddingTop: 52,
-  },
-  pagination: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 20,
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0 0 15px rgba(0, 0, 0, 0.1)',
   },
-  dot: {
-    height: 8,
-    borderRadius: BorderRadius.xs,
-    marginHorizontal: 4,
-  },
-  button: {
-    borderRadius: BorderRadius.button,
-    height: 54,
-    width: SW * 0.6,
-    alignSelf: 'center',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  buttonText: {
-    fontSize: FontSizes.button,
-    fontFamily: 'NotoSansDevanagari-SemiBold',
-    letterSpacing: 0.3,
-  },
+  button: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDC646'},
+  buttonText: {color: '#FFFFFF'},
 });

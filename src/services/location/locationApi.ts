@@ -13,13 +13,13 @@
 
 import type { LocationBatch, ShiftAssignment, FraudAlert, TrackingConfig } from './types';
 import Axios from '../Axios';
-import {config1} from '../../constants/config';
+import {config} from '../../constants/config';
 
 // ─── Location Batch Upload ───────────────────────────────────────────────────
 
 export async function uploadLocationBatch(batch: LocationBatch): Promise<boolean> {
   try {
-    await Axios.post(`${config1.API_HOST}/api/v1/location/batch`, batch);
+    await Axios.post(`${config.API_HOST}/api/v1/location/batch`, batch);
     return true;
   } catch {
     return false;
@@ -33,7 +33,7 @@ export async function fetchActiveShift(
 ): Promise<ShiftAssignment | null> {
   try {
     const { data } = await Axios.get<{ shift: ShiftAssignment | null }>(
-      `${config1.API_HOST}/api/v1/location/shifts/active`,
+      `${config.API_HOST}/api/v1/location/shifts/active`,
       { params: { nannyId } },
     );
     return data.shift;
@@ -47,7 +47,7 @@ export async function fetchActiveShift(
 export async function reportFraudAlert(
   alert: Omit<FraudAlert, 'id' | 'resolved'>,
 ): Promise<void> {
-  await Axios.post(`${config1.API_HOST}/api/v1/location/fraud/alert`, alert);
+  await Axios.post(`${config.API_HOST}/api/v1/location/fraud/alert`, alert);
 }
 
 // ─── Server Config ───────────────────────────────────────────────────────────
@@ -55,7 +55,7 @@ export async function reportFraudAlert(
 export async function fetchTrackingConfig(): Promise<Partial<TrackingConfig> | null> {
   try {
     const { data } = await Axios.get<Partial<TrackingConfig>>(
-      `${config1.API_HOST}/api/v1/location/config`,
+      `${config.API_HOST}/api/v1/location/config`,
     );
     return data;
   } catch {

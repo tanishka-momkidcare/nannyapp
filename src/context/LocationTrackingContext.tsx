@@ -24,7 +24,7 @@ import {
   type LocationBatch,
 } from '../services/location';
 import {useAuth} from './AuthContext';
-import {config1} from '../constants/config';
+import {config} from '../constants/config';
 
 const AUTH_TOKEN_KEY = '@nannyapp_auth_token';
 const SEND_INTERVAL = __DEV__ ? 60_000 : 20 * 60_000; // 1 min dev, 20 min prod
@@ -117,7 +117,7 @@ export function LocationTrackingProvider({children}: {children: React.ReactNode}
             if (token) {
               await NativeModules.NannyLocationModule.saveTrackingConfig(
                 vendorId,
-                config1.API_HOST,
+                config.API_HOST,
                 token,
               );
             }
@@ -260,7 +260,7 @@ export function LocationTrackingProvider({children}: {children: React.ReactNode}
         try {
           const token = await AsyncStorage.getItem(AUTH_TOKEN_KEY);
           if (token && vendorId) {
-            await NativeModules.NannyLocationModule.saveTrackingConfig(vendorId, config1.API_HOST, token);
+            await NativeModules.NannyLocationModule.saveTrackingConfig(vendorId, config.API_HOST, token);
           }
         } catch (e) {
           if (__DEV__) console.warn('[LocationTracking] Failed to save config:', e);

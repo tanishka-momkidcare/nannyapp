@@ -24,8 +24,9 @@ import {
   type Country,
 } from '../../components/CountryCodePicker';
 import { BottomRightDecoration } from '../../components/BottomRightDecoration';
-import { useAuth, useTheme } from '../../context';
-import { FontSizes, BorderRadius } from '../../constants';
+import { Button } from '../../components/Button';
+import { useTheme } from '../../context';
+import { FontSizes, BorderRadius, Spacing } from '../../constants';
 import { GreyLockIcon } from '../../assets/images/GreyLockIcon';
 import { sendOtp } from '../../services/authApi';
 
@@ -35,7 +36,6 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'SignIn'>;
 
 export function SignInScreen({ navigation }: Props) {
   const { colors, isDark } = useTheme();
-  const { startDevPreview } = useAuth();
   const [phone, setPhone] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
@@ -165,50 +165,14 @@ export function SignInScreen({ navigation }: Props) {
         <View style={styles.flex} />
 
         {/* ── Send OTP button ── */}
-        <TouchableOpacity
-          style={[
-            styles.button,
-            {
-              backgroundColor: canSubmit
-                ? colors.iconBlue
-                : colors.buttonDisabled,
-            },
-          ]}
-          onPress={handleSendOTP}
-          activeOpacity={0.85}
+        <Button
+          label="OTP भेजें"
+          arrow
           disabled={!canSubmit}
-        >
-          <View style={styles.buttonContent}>
-            <GreyLockIcon
-              width={15}
-              height={15}
-              color={canSubmit ? colors.buttonPrimaryText : undefined}
-              style={{ marginRight: 8 }}
-            />
-            <Text
-              style={[
-                styles.buttonText,
-                {
-                  color: canSubmit
-                    ? colors.buttonPrimaryText
-                    : colors.buttonDisabledText,
-                },
-              ]}
-            >
-              OTP भेजें ›
-            </Text>
-          </View>
-        </TouchableOpacity>
-        {__DEV__ && (
-          <TouchableOpacity
-            accessibilityRole="button"
-            style={styles.devPreviewButton}
-            onPress={startDevPreview}>
-            <Text style={[styles.termsLink, { color: colors.textBlue }]}>
-              Developer preview: open Home without login
-            </Text>
-          </TouchableOpacity>
-        )}
+          icon={<GreyLockIcon width={15} height={15} color={canSubmit ? '#FFFFFF' : undefined} />}
+          style={styles.button}
+          onPress={handleSendOTP}
+        />
       </KeyboardAwareScrollView>
 
       {/* ── Bottom-right decorative icon ── */}
@@ -264,13 +228,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: FontSizes.title,
     fontWeight: '800',
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
     marginBottom: 4,
     lineHeight: 28,
   },
   subtitle: {
     fontSize: FontSizes.caption,
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
     marginBottom: 20,
   },
 
@@ -279,7 +243,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: BorderRadius.button,
-    marginHorizontal: 24,
+    marginHorizontal: Spacing.lg,
     borderWidth: 0,
   },
   phoneIconBox: {
@@ -303,7 +267,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     marginBottom: 22,
     lineHeight: 18,
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
   },
 
   /* ── Checkbox ── */
@@ -311,7 +275,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 28,
-    paddingHorizontal: 24,
+    paddingHorizontal: Spacing.lg,
   },
   checkbox: {
     width: 20,
@@ -335,23 +299,6 @@ const styles = StyleSheet.create({
 
   /* ── Button ── */
   button: {
-    borderRadius: BorderRadius.button,
-    height: 54,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: 48,
-  },
-  buttonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonText: {
-    fontSize: FontSizes.button,
-    fontWeight: '700',
-  },
-  devPreviewButton: {
-    alignItems: 'center',
-    padding: 16,
+    marginHorizontal: Spacing.lg,
   },
 });
