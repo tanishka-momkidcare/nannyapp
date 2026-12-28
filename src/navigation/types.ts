@@ -18,6 +18,8 @@ export type AppStackParamList = {
   JobLocationSetup: undefined;
   MainTabs: {screen: keyof BottomTabParamList} | undefined;
   BankAccount: undefined;
+  Earnings: undefined;
+  Insurance: undefined;
   ReferEarn: undefined;
   About: undefined;
   Privacy: undefined;

@@ -86,7 +86,7 @@ export function AboutScreen() {
         <LinkRow title="ट्रेनिंग और प्रमाणपत्र" sub="वीडियो कोर्स, स्टेज टेस्ट और प्रमाणपत्र" onPress={() => tab('Course')} />
         <LinkRow title="वेरिफाइड परिवारों की नौकरियां" sub="हर नौकरी की पूरी जानकारी और सैलरी पहले से" onPress={() => tab('Jobs')} />
         <LinkRow title="समय पर भुगतान" sub="पहले महीने की सैलरी सीधे बैंक खाते में" onPress={() => navigation.navigate('BankAccount')} />
-        <LinkRow title="चिकित्सा बीमा" sub="अचानक आए मेडिकल खर्चों से सुरक्षा" />
+        <LinkRow title="चिकित्सा बीमा" sub="अचानक आए मेडिकल खर्चों से सुरक्षा" onPress={() => navigation.navigate('Insurance')} />
         <LinkRow title="पहचान और सम्मान" sub="Momkidcare का आईडी कार्ड, आपके काम की पहचान" onPress={() => tab('IDCard')} />
         <LinkRow title="रेफरल बोनस" sub="सहेली को जोड़ें, ₹1000 तक बोनस पाएं" onPress={() => navigation.navigate('ReferEarn')} />
       </Card>

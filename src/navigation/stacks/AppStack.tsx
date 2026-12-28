@@ -14,6 +14,8 @@ import {
   ProfileScreen,
   EditLocationScreen,
   BankAccountScreen,
+  EarningsScreen,
+  InsuranceScreen,
   ReferEarnScreen,
   AboutScreen,
   PrivacyScreen,
@@ -148,6 +150,8 @@ export function AppStack() {
             <Stack.Screen name="LocationDebug" component={LocationDebugScreen} />
             <Stack.Screen name="CreateShift" component={CreateShiftScreen} />
             <Stack.Screen name="BankAccount" component={BankAccountScreen} />
+            <Stack.Screen name="Earnings" component={EarningsScreen} />
+            <Stack.Screen name="Insurance" component={InsuranceScreen} />
             <Stack.Screen name="ReferEarn" component={ReferEarnScreen} />
             <Stack.Screen name="About" component={AboutScreen} />
             <Stack.Screen name="Privacy" component={PrivacyScreen} />

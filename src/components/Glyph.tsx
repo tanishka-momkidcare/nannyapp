@@ -2,6 +2,7 @@ import React from 'react';
 import Svg, {Path} from 'react-native-svg';
 
 const GLYPHS = {
+  idCard: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8.5 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM5 16a3.5 3.5 0 0 1 7 0m3-6h4m-4 4h3',
   refresh: 'M20 5v6h-6M20 11a8 8 0 1 0-1 5',
   download: 'M12 3v12m0 0 5-5m-5 5-5-5M4 17v3h16v-3',
   upload: 'M12 16V4m0 0L7 9m5-5 5 5M4 17v3h16v-3',

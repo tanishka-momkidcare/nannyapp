@@ -90,6 +90,8 @@ test.each([
   expect(labels()).not.toContain('Your Services');
   press('बैंक खाता');
   expect(mockNavigation.navigate).toHaveBeenLastCalledWith('BankAccount');
+  press('मेरी कमाई');
+  expect(mockNavigation.navigate).toHaveBeenLastCalledWith('Earnings');
   // Only the hamburger route has a header with a back button.
   if (entry === 'tab') {
     expect(labels()).not.toContain('प्रोफाइल');
@@ -142,7 +144,7 @@ test('options that are not built are disabled; logout still signs out', async ()
   await renderMenu(<ProfileSettingsScreen />);
   press('My Settings');
   for (const label of [
-    'मेरी प्रोफाइल, Tanishka Gupta, +91 9999999999', 'मेरे नौकरी आवेदन', 'मेरी कमाई',
+    'मेरी प्रोफाइल, Tanishka Gupta, +91 9999999999', 'मेरे नौकरी आवेदन',
     'कॉल करें', 'KYC / डॉक्यूमेंट्स', 'नोटिफिकेशन सेटिंग्स',
     'मेरा अकाउंट डिलीट करें',
   ]) {

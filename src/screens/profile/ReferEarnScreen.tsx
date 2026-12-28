@@ -9,7 +9,7 @@ import {Glyph, type GlyphName} from '../../components/Glyph';
 import {EmptyState} from '../../components/EmptyState';
 import {useTheme} from '../../context';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
-import {BorderRadius, FontSizes, Spacing, Typography, scaleFont} from '../../constants';
+import {BorderRadius, FontSizes, Layout, Spacing, Typography, scaleFont} from '../../constants';
 import type {AppStackParamList} from '../../navigation/types';
 import {
   fetchReferralHistory,
@@ -254,7 +254,7 @@ export function ReferEarnScreen() {
 
 const styles = StyleSheet.create({
   flex: {flex: 1, minWidth: 0},
-  content: {paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.xxl},
+  content: {paddingHorizontal: Spacing.lg, paddingTop: Layout.contentGap, paddingBottom: Spacing.xxl},
   loader: {marginVertical: Spacing.xl},
   failed: {alignItems: 'center', marginVertical: Spacing.md},
   link: {minHeight: 36, justifyContent: 'center', paddingHorizontal: Spacing.sm},

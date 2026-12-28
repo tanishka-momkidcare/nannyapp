@@ -30,29 +30,9 @@ export interface VendorHomeData {
     // CRM Category, e.g. "Qualified"; null until one is set.
     category: string | null;
     profileImage: string | null;
-    // For the ID card. Not sent by the server yet.
-    vendorCode?: string | null;
-    services?: string[];
-    age?: number | null;
-    serviceStartDate?: string | null;
   };
   primaryLocation: VendorHomeLocation | null;
   secondaryLocations: VendorHomeLocation[];
-  // Not sent yet; null will mean she has no client right now.
-  currentClient?: CurrentClient | null;
-}
-
-/** Dates are YYYY-MM-DD and times HH:mm. */
-export interface CurrentClient {
-  name: string;
-  address: string;
-  mobile: string;
-  service: string;
-  periodStart: string | null;
-  periodEnd: string | null;
-  sessions: number | null;
-  dutyStart: string | null;
-  dutyEnd: string | null;
 }
 
 interface ApiResponse<T = unknown> {

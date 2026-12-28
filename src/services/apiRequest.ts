@@ -5,7 +5,11 @@ import {config} from '../constants/config';
 export type ApiBody = {success: boolean; message?: string; data?: unknown; meta?: unknown};
 
 /** A failed request, with a message that can be shown to the user. */
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(message: string, readonly status?: number, readonly retryAfter?: string) {
+    super(message);
+  }
+}
 
 /** Calls a vendor API and returns the body of a successful response. */
 export async function apiRequest(path: string, options: AxiosRequestConfig = {}): Promise<ApiBody> {
@@ -15,7 +19,11 @@ export async function apiRequest(path: string, options: AxiosRequestConfig = {})
     return data;
   } catch (error) {
     if (!axios.isAxiosError<ApiBody>(error)) throw error;
-    throw new ApiError(error.response?.data?.message ?? 'सर्वर से संपर्क नहीं हो पाया। दोबारा कोशिश करें।');
+    throw new ApiError(
+      error.response?.data?.message ?? 'सर्वर से संपर्क नहीं हो पाया। दोबारा कोशिश करें।',
+      error.response?.status,
+      error.response?.headers?.['retry-after'],
+    );
   }
 }
 

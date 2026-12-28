@@ -143,8 +143,8 @@ const BENEFIT_SLIDES = [
     id: 'insurance',
     title: 'चिकित्सा बीमा सुविधा',
     subtitle: 'आपकी सुरक्षा हमारे लिए महत्वपूर्ण है',
-    desc: 'बीमा से जुड़े सभी दस्तावेज़ यहाँ देखें और डाउनलोड करें',
-    cta: 'डाउनलोड करें',
+    desc: 'बीमा की जानकारी और सहायता के विकल्प यहाँ देखें',
+    cta: 'बीमा देखें',
     image: insuranceMother,
   },
   {
@@ -626,7 +626,7 @@ export function HomeScreen() {
                     <TouchableOpacity
                       style={[styles.benefitOfferBtn, { backgroundColor: colors.textBlue }]}
                       activeOpacity={0.8}
-                      onPress={isReferral ? () => navigation.navigate('ReferEarn') : undefined}>
+                      onPress={() => isReferral ? navigation.navigate('ReferEarn') : navigation.navigate('Insurance')}>
                       <Text numberOfLines={1} style={[styles.benefitOfferBtnText, { color: colors.textInverse }]}>{item.cta}</Text>
                     </TouchableOpacity>
                   </View>

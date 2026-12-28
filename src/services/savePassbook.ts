@@ -12,9 +12,13 @@ function toBase64(blob: Blob): Promise<string> {
 
 /** Saves a downloaded proof to Downloads, or opens it where that isn't possible. */
 export async function savePassbook(blob: Blob, fileName: string, mimeType: string): Promise<'saved' | 'opened'> {
+  return saveBase64(await toBase64(blob), fileName, mimeType);
+}
+
+export async function saveBase64(data: string, fileName: string, mimeType: string): Promise<'saved' | 'opened'> {
   const name = fileName.replace(/[\\/:*?"<>|]/g, '_');
   const path = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/${name}`;
-  await ReactNativeBlobUtil.fs.writeFile(path, await toBase64(blob), 'base64');
+  await ReactNativeBlobUtil.fs.writeFile(path, data, 'base64');
 
   if (Platform.OS === 'ios') {
     await ReactNativeBlobUtil.ios.openDocument(path);

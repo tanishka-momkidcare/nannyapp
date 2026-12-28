@@ -1,11 +1,13 @@
 import React from 'react';
-import {Alert, Switch, Text, TextInput, TouchableOpacity} from 'react-native';
+import {Alert, Linking, Switch, Text, TextInput, TouchableOpacity} from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import Axios from '../src/services/Axios';
 import {pickProofFile} from '../src/services/pickProofFile';
 import {config} from '../src/constants/config';
 import {BankAccountScreen} from '../src/screens/profile/BankAccountScreen';
 import {ReferEarnScreen} from '../src/screens/profile/ReferEarnScreen';
+import {InsuranceScreen} from '../src/screens/about/InsuranceScreen';
+import {EarningsScreen} from '../src/screens/profile/EarningsScreen';
 
 jest.mock('../src/services/Axios', () => ({request: jest.fn()}));
 jest.mock('../src/services/pickProofFile', () => ({pickProofFile: jest.fn()}));
@@ -22,6 +24,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 jest.mock('react-native-linear-gradient', () => require('react-native').View);
+jest.mock('react-native-vector-icons/Ionicons', () => () => null);
 jest.mock('react-native-keyboard-aware-scroll-view', () => ({
   KeyboardAwareScrollView: require('react-native').ScrollView,
 }));
@@ -148,6 +151,37 @@ test('bank cards show bank details, proof actions and the two-account limit', as
   expect(button('नया खाता').props.disabled).toBe(true);
   await press('प्रूफ जोड़ें');
   expect(texts()).toContain('बदलाव सेव करें');
+});
+
+test('earnings masks the primary bank and filters without inventing payment amounts', async () => {
+  respond({'GET /bank-accounts': {data: [account]}});
+  await render(<EarningsScreen />);
+  expect(texts().join(' ')).toContain('xxxx9012');
+  expect(texts().join(' ')).not.toMatch(/0012349012|₹/);
+  const months = renderer.root.findAllByType(TouchableOpacity).filter(node => / \d{4}$/.test(node.props.accessibilityLabel));
+  expect(months).toHaveLength(6);
+  await act(async () => months[0].props.onPress());
+  expect(texts()).toContain(months[0].props.accessibilityLabel);
+  await press('रेफरल बोनस');
+  expect(button('रेफरल बोनस').props.accessibilityState.selected).toBe(true);
+  await press('पूरा हिसाब देखें');
+  expect(button('सभी').props.accessibilityState.selected).toBe(true);
+  expect(texts()).not.toContain(months[0].props.accessibilityLabel);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+test('insurance opens its own terms and routes claims directly to the insurer', async () => {
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  await render(<InsuranceScreen />);
+  await press('Customer Helpline');
+  expect(open).toHaveBeenCalledWith('tel:+917400422200');
+  await press('WhatsApp Support');
+  expect(open).toHaveBeenCalledWith('https://wa.me/917400422200');
+  await press('Email');
+  expect(open).toHaveBeenCalledWith('mailto:healthcare@indusindinsurance.com');
+  await press('* बीमा नियम और शर्तें पढ़ें (T&C Apply)');
+  expect(texts()).toContain('Insurance T&C');
+  expect(texts()).not.toContain('Refer & Earn Terms');
 });
 
 test('cancelling explains the change and leaves both priorities untouched without a write', async () => {

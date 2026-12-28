@@ -1,18 +1,22 @@
-import React, {useCallback, useState} from 'react';
-import {ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {captureRef} from 'react-native-view-shot';
+import {useIsFocused} from '@react-navigation/native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import {BlurEllipse} from '../../components/BlurEllipse';
 import {MKCLogoIconBlue} from '../../assets/images/MKCLogoIconBlue';
 import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
 import {ScreenHeader} from '../../components/ScreenHeader';
-import {ProfilePhoto} from '../../components/ProfilePhoto';
 import {Glyph} from '../../components/Glyph';
 import {EmptyState} from '../../components/EmptyState';
+import {SupportBanner} from '../../components/SupportBanner';
 import {useAuth, useTheme} from '../../context';
 import {BorderRadius, FontSizes, Layout, Spacing, Typography, scaleFont, scaleLineHeight} from '../../constants';
-import type {CurrentClient, VendorHomeData} from '../../services/authApi';
+import {fetchIdCard, IdNotGeneratedError, type DigitalId} from '../../services/idCardApi';
+import {ApiError} from '../../services/apiRequest';
+import {saveBase64} from '../../services/savePassbook';
+import {OFFICE} from '../../content/about';
 import banner from '../../assets/idCardBanner.jpg';
 import LogoWhite from '../../assets/mkcLogoWhite.svg';
 import IDCardIcon from '../../assets/icons/idCardTab.svg';
@@ -30,42 +34,52 @@ const shortDate = (value: string) => {
   const parts = dateParts(value);
   return parts ? `${parts[0]} ${MONTHS[Number(parts[1]) - 1]} ${parts[2]}` : value;
 };
-const clockTime = (value: string) => {
-  const match = /^(\d{1,2}):(\d{2})/.exec(value);
-  if (!match) return value;
-  const hour = Number(match[1]);
-  return `${String(hour % 12 || 12).padStart(2, '0')}:${match[2]} ${hour < 12 ? 'AM' : 'PM'}`;
-};
+const indiaTime = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true,
+});
+const clockTime = (value: string) => indiaTime.format(new Date(value)).replace(/\s+/g, ' ').toUpperCase();
 
-function IdCard({home}: {home: VendorHomeData}) {
+function call(phone: string) {
+  Linking.openURL(phone).catch(() => Alert.alert('कॉल नहीं हो पाई।'));
+}
+
+function IdCard({vendor, onReady}: {vendor: DigitalId['card']; onReady: () => void}) {
   const {colors, isDark} = useTheme();
-  const {vendor, primaryLocation} = home;
+  const [photo, setPhoto] = useState(vendor.profileImage);
+  const [photoReady, setPhotoReady] = useState(false);
+  const [bannerReady, setBannerReady] = useState(false);
+  useEffect(() => {
+    if (photoReady && bannerReady) onReady();
+  }, [photoReady, bannerReady, onReady]);
   const muted = isDark ? colors.textSecondary : colors.textMuted;
   const blue = isDark ? colors.textBlue : '#2C4A8C';
-  const name = [vendor.firstName, vendor.lastName].filter(Boolean).join(' ');
+  const name = vendor.name ?? NONE;
   const facts: [string, string][] = [
-    ['Age', vendor.age ? String(vendor.age) : NONE],
+    ['Category', vendor.category],
+    ['Age', vendor.age === null ? NONE : String(vendor.age)],
     ['Email', vendor.email || NONE],
     ['Phone', vendor.mobile || NONE],
     ['Service start', slashDate(vendor.serviceStartDate)],
-    // Only a location the server marks as home is printed as her address.
-    ['Address', (primaryLocation?.locationType === 'HOME' && primaryLocation.address) || NONE],
+    ['Address', vendor.address ?? NONE],
   ];
 
   return (
     <View style={[styles.card, {backgroundColor: colors.card}]}>
       <View style={styles.cardClip}>
         <View style={styles.banner}>
-          <Image source={banner} resizeMode="cover" accessible={false} style={styles.bannerImage} />
+          <Image source={banner} resizeMode="cover" accessible={false} style={styles.bannerImage} onLoadEnd={() => setBannerReady(true)} />
           <LogoWhite width={scaleFont(78)} height={(scaleFont(78) * 870) / 1970} style={styles.logo} />
         </View>
         <View style={[styles.photo, {backgroundColor: colors.card}]}>
-          <ProfilePhoto>
-            <Text style={[styles.initial, {color: muted}]}>{name.charAt(0).toUpperCase()}</Text>
-          </ProfilePhoto>
+          {photo ? (
+            <Image accessibilityLabel="प्रोफाइल फोटो" source={{uri: photo}} style={styles.bannerImage}
+              fadeDuration={0} onLoad={() => setPhotoReady(true)} onError={() => setPhoto(null)} />
+          ) : (
+            <Text onLayout={() => setPhotoReady(true)} style={[styles.initial, {color: muted}]}>{name.charAt(0).toUpperCase()}</Text>
+          )}
         </View>
         <Text style={[styles.name, {color: colors.text}]}>{name || NONE}</Text>
-        {!!vendor.services?.length && <Text style={[styles.role, {color: blue}]}>{vendor.services.join(' & ')}</Text>}
+        {!!vendor.services.length && <Text style={[styles.role, {color: blue}]}>{vendor.services.join(', ')}</Text>}
 
         <View style={styles.facts}>
           {facts.map(([label, value]) => (
@@ -78,7 +92,7 @@ function IdCard({home}: {home: VendorHomeData}) {
         </View>
 
         <View style={[styles.vendorId, {borderColor: colors.border}]}>
-          <Text style={[styles.vendorIdText, {color: blue}]}>Vendor Id : {vendor.vendorCode || NONE}</Text>
+          <Text style={[styles.vendorIdText, {color: blue}]}>Vendor Id : {vendor.mkcId}</Text>
         </View>
         <Text style={[styles.web, {color: blue}]}>www.momkidcare.com</Text>
       </View>
@@ -100,13 +114,11 @@ function FieldBox({icon, label, children}: {icon: React.ReactNode; label: string
   );
 }
 
-function ClientCard({client}: {client: CurrentClient}) {
+function ClientCard({client}: {client: NonNullable<DigitalId['currentClient']>}) {
   const {colors, isDark} = useTheme();
   const muted = isDark ? colors.textSecondary : colors.textMuted;
   const [open, setOpen] = useState(false);
-  const period =
-    client.periodStart && client.periodEnd ? `${shortDate(client.periodStart)} - ${shortDate(client.periodEnd)}` : NONE;
-  const timing = client.dutyStart && client.dutyEnd ? `${clockTime(client.dutyStart)} - ${clockTime(client.dutyEnd)}` : NONE;
+  const period = `${shortDate(client.startDate)} - ${shortDate(client.endDate)}`;
   const detail = (label: string, value: string) => (
     <View style={styles.flex}>
       <Text style={[styles.detailLabel, {color: muted}]}>{label}</Text>
@@ -121,7 +133,9 @@ function ClientCard({client}: {client: CurrentClient}) {
         <Text style={[styles.detailValue, {color: colors.text}]}>{client.address}</Text>
       </FieldBox>
       <FieldBox icon={<PhoneIcon width={scaleFont(18)} height={scaleFont(18)} fill={colors.primary} />} label="Mobile number">
-        <Text style={[styles.mobile, {color: colors.primary}]}>🇮🇳 +91  {client.mobile}</Text>
+        <TouchableOpacity accessibilityRole="link" accessibilityLabel={`Call ${client.name}`} onPress={() => call(`tel:${client.mobile}`)}>
+          <Text style={[styles.mobile, {color: colors.primary}]}>{client.mobile}</Text>
+        </TouchableOpacity>
       </FieldBox>
       <TouchableOpacity
         accessibilityRole="button"
@@ -135,15 +149,13 @@ function ClientCard({client}: {client: CurrentClient}) {
       </TouchableOpacity>
       {open && (
         <View style={[styles.details, {backgroundColor: isDark ? colors.background : colors.inputBackground}]}>
-          {detail('सर्विस (SERVICE)', client.service)}
+          <View style={styles.detailRow}>
+            {detail('सर्विस (SERVICE)', client.service ?? NONE)}
+            {detail('प्रकार (TYPE)', client.serviceType ?? NONE)}
+          </View>
           <View style={[styles.detailRow, {borderBottomColor: colors.border}]}>
             {detail('समय अवधि (PERIOD)', period)}
-            {detail('सेशन्स (SESSIONS)', client.sessions === null ? NONE : `${client.sessions} सेशन्स (Sessions)`)}
-          </View>
-          <Text style={[styles.detailLabel, {color: muted}]}>ड्यूटी का समय (TIMINGS)</Text>
-          <View style={styles.timing}>
-            <Glyph name="clock" size={scaleFont(14)} color={colors.primary} />
-            <Text style={[styles.detailValue, {color: colors.text}]}>{timing}</Text>
+            {detail('अवधि (TENURE)', client.tenure)}
           </View>
         </View>
       )}
@@ -152,27 +164,77 @@ function ClientCard({client}: {client: CurrentClient}) {
 }
 
 export function IDCardScreen() {
-  const {loadVendorHome} = useAuth();
+  const {isLoggedIn, vendorId} = useAuth();
+  return isLoggedIn && vendorId ? <DigitalIdScreen key={vendorId} /> : null;
+}
+
+function DigitalIdScreen() {
+  const {signOut} = useAuth();
   const {colors, isDark} = useTheme();
   const muted = isDark ? colors.textSecondary : colors.textMuted;
-  const [home, setHome] = useState<VendorHomeData | null>(null);
-  const [error, setError] = useState('');
+  const [data, setData] = useState<DigitalId | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [waiting, setWaiting] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const cardRef = useRef<View>(null);
+  const onReady = useCallback(() => setReady(true), []);
+  const retryAt = useRef(0);
 
-  const load = useCallback(async () => {
-    setError('');
-    try {
-      setHome(await loadVendorHome());
-    } catch (failure) {
-      setError((failure as Error).message);
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      setWaiting(true);
+      timer = setTimeout(() => setWaiting(false), retryAt.current - Date.now());
+    };
+    async function load() {
+      if (retryAt.current > Date.now()) return wait();
+      setWaiting(false);
+      setError(null);
+      try {
+        const result = await fetchIdCard(controller.signal);
+        if (!controller.signal.aborted) setData(result);
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        if (failure instanceof ApiError && failure.status === 429) {
+          const retry = failure.retryAfter;
+          const deadline = retry && /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry ?? '');
+          retryAt.current = deadline > Date.now() ? deadline : Date.now() + 30000;
+          wait();
+        }
+        setError(failure instanceof ApiError ? failure : new ApiError('आईडी कार्ड लोड नहीं हुआ।'));
+      }
     }
-  }, [loadVendorHome]);
+    load();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      setData(null);
+      setReady(false);
+    };
+  }, [focused, attempt]);
 
-  useFocusEffect(
-    useCallback(() => {
-      load();
-    }, [load]),
-  );
+  async function download() {
+    const card = cardRef.current;
+    if (!card || !ready || saving) return;
+    setSaving(true);
+    try {
+      const png = await captureRef(card, {format: 'png', result: 'base64'});
+      if (cardRef.current !== card) return;
+      const result = await saveBase64(png, `Digital-ID-${Date.now()}.png`, 'image/png');
+      if (result === 'saved') Alert.alert('आईडी कार्ड डाउनलोड हो गया।');
+    } catch {
+      Alert.alert('आईडी कार्ड डाउनलोड नहीं हुआ। दोबारा कोशिश करें।');
+    } finally {
+      setSaving(false);
+    }
+  }
 
+  if (!focused) return null;
   const panel = [styles.panel, {backgroundColor: colors.card}];
 
   return (
@@ -193,19 +255,56 @@ export function IDCardScreen() {
               <LoginScreenBottomIcon width={scaleFont(214)} height={scaleFont(221)} />
             </View>
           </View>
-        {!!error && (
+        {error?.status === 403 ? (
+          <>
+            <View style={styles.unavailable}>
+              <View accessible={false} style={[styles.halo, {backgroundColor: isDark ? '#16293F' : '#E1EBFF'}]}>
+                <View style={[styles.orbit, {borderColor: isDark ? '#294461' : '#C8DBFF'}]} />
+                <LinearGradient colors={['#548FFF', '#315BC6']} useAngle angle={135} style={styles.idSymbol}>
+                  <Glyph name="idCard" size={scaleFont(48)} color="#FFFFFF" />
+                </LinearGradient>
+                <View style={[styles.clockBadge, {borderColor: isDark ? colors.background : '#F2F4FC'}]}>
+                  <Glyph name="clock" size={scaleFont(20)} color="#744604" />
+                </View>
+              </View>
+              <Text accessibilityRole="header" style={[styles.unavailableTitle, {color: colors.text}]}>
+                आईडी कार्ड अभी उपलब्ध नहीं है
+              </Text>
+              <Text style={[styles.unavailableNote, {color: colors.textSecondary}]}>
+                Momkidcare के साथ आपकी ऑनबोर्डिंग पूरी होने के बाद आप यहाँ से अपना डिजिटल आईडी कार्ड डाउनलोड कर सकेंगे।
+              </Text>
+            </View>
+            <SupportBanner inline style={styles.support} onCall={() => call(OFFICE.phone)} />
+          </>
+        ) : error && (
           <View style={styles.failed}>
-            <Text accessibilityRole="alert" style={[styles.note, {color: colors.danger}]}>{error}</Text>
-            <TouchableOpacity accessibilityRole="button" style={styles.more} onPress={load}>
-              <Text style={[styles.moreText, {color: colors.primary}]}>दोबारा कोशिश करें</Text>
+            {error instanceof IdNotGeneratedError ? (
+              <EmptyState icon="clock" badge="refresh" title={error.message} text="कार्ड बनने पर आप इसे यहाँ से डाउनलोड कर सकेंगे।" />
+            ) : (
+              <Text accessibilityRole="alert" style={[styles.note, {color: colors.danger}]}>
+                {error.message}
+              </Text>
+            )}
+            <TouchableOpacity accessibilityRole="button" disabled={waiting} style={styles.more}
+                onPress={() => {
+                  if (error.status === 401) return signOut();
+                  if (error.status === 404) return call(OFFICE.phone);
+                  setAttempt(value => value + 1);
+                }}>
+                <Text style={[styles.moreText, {color: colors.primary}]}>
+                  {error.status === 401 ? 'दोबारा लॉग इन करें' : error.status === 404 ? 'सहायता के लिए कॉल करें' :
+                    waiting ? 'थोड़ा इंतज़ार करें' : 'दोबारा कोशिश करें'}
+                </Text>
             </TouchableOpacity>
           </View>
         )}
-        {!home ? (
+        {!data ? (
           !error && <ActivityIndicator style={styles.loader} size="large" color={colors.primary} />
         ) : (
           <>
-            <IdCard home={home} />
+            <View ref={cardRef} collapsable={false} testID="digital-id-export">
+              <IdCard vendor={data.card} onReady={onReady} />
+            </View>
 
             <View style={[styles.disclaimer, {backgroundColor: isDark ? colors.surface : '#FEFBED'}]}>
               <Glyph name="warning" size={scaleFont(18)} color="#A85923" />
@@ -216,34 +315,29 @@ export function IDCardScreen() {
             </View>
 
             <Text style={[styles.section, {color: muted}]}>Download Digital Id Card</Text>
-            {/* Downloading opens once the server sends the card's details. */}
-            <TouchableOpacity accessibilityRole="button" disabled style={[...panel, styles.download]}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Download Digital ID" disabled={!ready || saving}
+              onPress={download} style={[...panel, styles.download]}>
               <IDCardIcon width={scaleFont(26)} height={scaleFont(26)} fill={colors.primary} />
               <Text style={[styles.downloadText, {color: colors.text}]}>डिजिटल आईडी कार्ड</Text>
-              <Text style={styles.soon}>जल्द आ रहा है</Text>
+              {ready && !saving ? <Glyph name="download" size={scaleFont(20)} color={colors.primary} /> : <ActivityIndicator color={colors.primary} />}
             </TouchableOpacity>
 
-            <Text style={[styles.section, {color: muted}]}>Current Client</Text>
-            {home.currentClient ? (
-              <ClientCard client={home.currentClient} />
-            ) : (
-              <View style={[...panel, styles.client]}>
-                {home.currentClient === null ? (
-                  <EmptyState
-                    icon="users"
-                    badge="plus"
-                    title="अभी कोई क्लाइंट नहीं है"
-                    text="नया काम मिलते ही क्लाइंट की जानकारी यहाँ दिखेगी।"
-                  />
-                ) : (
-                  <EmptyState
-                    icon="users"
-                    badge="clock"
-                    title="क्लाइंट की जानकारी अभी उपलब्ध नहीं है"
-                    text="जानकारी मिलते ही यहाँ दिखेगी।"
-                  />
-                )}
-              </View>
+            {data.currentClient && (
+              <>
+                <Text style={[styles.section, {color: muted}]}>Current Client</Text>
+                <ClientCard client={data.currentClient} />
+              </>
+            )}
+            {data.currentShift && (
+              <>
+                <Text style={[styles.section, {color: muted}]}>ड्यूटी का समय (IST)</Text>
+                <View style={[...panel, styles.client, styles.timing]}>
+                  <Glyph name="clock" size={scaleFont(14)} color={colors.primary} />
+                  <Text style={[styles.detailValue, {color: colors.text}]}>
+                    {`${clockTime(data.currentShift.startTime)} - ${clockTime(data.currentShift.endTime)}`}
+                  </Text>
+                </View>
+              </>
             )}
           </>
         )}
@@ -265,6 +359,32 @@ const styles = StyleSheet.create({
   scroll: {flexGrow: 1},
   content: {flexGrow: 1, paddingHorizontal: Spacing.lg, paddingTop: Spacing.md, paddingBottom: Spacing.tabBarSpace + Spacing.lg},
   loader: {marginTop: Spacing.xxl},
+  unavailable: {
+    alignItems: 'center', paddingTop: Spacing.xl, paddingBottom: Layout.sectionGap,
+  },
+  halo: {
+    width: scaleFont(124), height: scaleFont(124), borderRadius: scaleFont(62),
+    alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.xl,
+  },
+  orbit: {
+    position: 'absolute', width: scaleFont(144), height: scaleFont(144),
+    borderRadius: scaleFont(72), borderWidth: 1,
+  },
+  idSymbol: {
+    width: scaleFont(84), height: scaleFont(60), borderRadius: BorderRadius.lg,
+    alignItems: 'center', justifyContent: 'center', transform: [{rotate: '-8deg'}],
+  },
+  clockBadge: {
+    position: 'absolute', bottom: Spacing.md, right: Layout.itemGap, backgroundColor: '#FFE3A1',
+    width: scaleFont(38), height: scaleFont(38), borderRadius: scaleFont(19), borderWidth: 3,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  unavailableTitle: {...Typography.notoHeading3, textAlign: 'center'},
+  support: {width: '100%', maxWidth: scaleFont(290), alignSelf: 'center'},
+  unavailableNote: {
+    ...Typography.notoSubheading4, lineHeight: scaleLineHeight(24), textAlign: 'center',
+    maxWidth: scaleFont(290), marginTop: Layout.itemGap,
+  },
   failed: {alignItems: 'center', marginBottom: Spacing.md},
   note: {...Typography.caption, textAlign: 'center'},
 
@@ -305,15 +425,6 @@ const styles = StyleSheet.create({
   panel: {borderRadius: BorderRadius.button},
   download: {flexDirection: 'row', alignItems: 'center', gap: scaleFont(14), padding: Spacing.md},
   downloadText: {...Typography.body, flex: 1},
-  soon: {
-    fontSize: FontSizes.xs,
-    fontWeight: '600',
-    color: '#9A680A',
-    backgroundColor: '#FEF5E1',
-    paddingHorizontal: scaleFont(9),
-    paddingVertical: scaleFont(3),
-    borderRadius: BorderRadius.pill,
-  },
 
   client: {padding: scaleFont(14)},
   clientName: {...Typography.bodyBold, paddingBottom: scaleFont(12), borderBottomWidth: 1},

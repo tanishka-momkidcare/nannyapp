@@ -240,7 +240,7 @@ export function ProfileMenu({withTabBar}: MenuProps) {
         <ProfileCard />
         <MenuSection title="Jobs & Payments" variant="payments" items={[
           {label: 'मेरे नौकरी आवेदन', Icon: ApplicationsIcon, size: 14},
-          {label: 'मेरी कमाई', Icon: EarningsIcon},
+          {label: 'मेरी कमाई', Icon: EarningsIcon, onPress: () => navigation.navigate('Earnings')},
           {label: 'बैंक खाता', Icon: BankIcon, onPress: () => navigation.navigate('BankAccount')},
           {label: 'रेफर करें और कमाएं', Icon: GiftMenuIcon, onPress: () => navigation.navigate('ReferEarn')},
         ]} />

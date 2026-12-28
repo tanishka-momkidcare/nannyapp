@@ -60,7 +60,9 @@ function Sheet({visible, onClose, handle, header, children}: SheetProps) {
   );
 }
 
-export function TermsSheet({visible, onClose, terms}: {visible: boolean; onClose: () => void; terms: string[]}) {
+export function TermsSheet({visible, onClose, terms, subtitle = 'Refer & Earn Terms'}: {
+  visible: boolean; onClose: () => void; terms: string[]; subtitle?: string;
+}) {
   const {colors, isDark} = useTheme();
   const card = isDark ? colors.background : '#FFFFFF';
   return (
@@ -70,7 +72,7 @@ export function TermsSheet({visible, onClose, terms}: {visible: boolean; onClose
       header={
         <View style={[styles.header, {backgroundColor: card}]}>
           <Text accessibilityRole="header" style={[styles.title, {color: colors.text}]}>नियम और शर्तें</Text>
-          <Text style={styles.eyebrow}>Refer & Earn Terms</Text>
+          <Text style={styles.eyebrow}>{subtitle}</Text>
         </View>
       }>
       <View style={[styles.terms, {backgroundColor: card}]}>

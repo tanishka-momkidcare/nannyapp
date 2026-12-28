@@ -2,7 +2,9 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Alert, Animated, AppState, Easing, LayoutAnimation, StyleSheet, Switch, Text, TextInput, TextInputProps, TouchableOpacity, View} from 'react-native';
 import {KeyboardAwareScrollView} from 'react-native-keyboard-aware-scroll-view';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useFocusEffect, usePreventRemove} from '@react-navigation/native';
+import {useFocusEffect, useNavigation, usePreventRemove} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import type {AppStackParamList} from '../../navigation/types';
 import Svg, {Circle, Defs, Path, RadialGradient, Stop, type SvgProps} from 'react-native-svg';
 import {ScreenWrapper} from '../../components/ScreenWrapper';
 import {ScreenHeader} from '../../components/ScreenHeader';
@@ -104,6 +106,7 @@ function AccountUse({icon, tint, title, text}: {icon: React.ReactNode; tint: str
 
 /** What the account is used for, how it's protected, and common questions. */
 function AccountInfo({reduceMotion}: {reduceMotion: boolean}) {
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const {colors, isDark} = useTheme();
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const green = isDark ? colors.success : '#1E8A55';
@@ -128,8 +131,7 @@ function AccountInfo({reduceMotion}: {reduceMotion: boolean}) {
           text="सहेली की जॉब का 1 महीना पूरा होने पर ₹1000 तक का बोनस।"
         />
         <View style={[styles.divider, {backgroundColor: colors.border}]} />
-        {/* The earnings screen isn't built yet. */}
-        <TouchableOpacity accessibilityRole="button" disabled style={styles.earningsLink}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('Earnings', undefined, {pop: true})} style={styles.earningsLink}>
           <Text style={[styles.earningsText, {color: colors.primary}]}>मेरी कमाई देखें  ›</Text>
         </TouchableOpacity>
       </View>
@@ -713,7 +715,7 @@ export function BankAccountScreen() {
                   <Text style={[styles.emptyText, {color: muted}]}>पेमेंट पाने के लिए अपना बैंक खाता जोड़ें।</Text>
                 </View>
               ) : (
-                <View style={styles.accounts}>
+                <View style={[styles.accounts, accounts[0].isPrimary && {gap: Layout.sectionGap}]}>
                   {accounts.map((account, index) => (
                       <View key={account.id}>
                         {index === 0 ? (
@@ -963,13 +965,13 @@ export function BankAccountScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: {paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.xxl},
+  content: {paddingHorizontal: Spacing.lg, paddingTop: Layout.contentGap, paddingBottom: Spacing.xxl},
 
-  empty: {alignItems: 'center', paddingTop: Spacing.xxl, paddingBottom: Spacing.xl},
+  empty: {alignItems: 'center', paddingBottom: Spacing.xl},
   emptyTitle: {...Typography.bodyBold, fontSize: FontSizes.subtitle2, textAlign: 'center'},
   emptyText: {...Typography.body, textAlign: 'center', marginTop: Spacing.sm},
 
-  sectionTitle: {...Typography.bodyBold, fontSize: FontSizes.subtitle2, marginTop: Spacing.sm, marginBottom: Layout.contentGap},
+  sectionTitle: {...Typography.bodyBold, fontSize: FontSizes.subtitle2, marginBottom: Layout.contentGap},
   nextSection: {marginTop: Spacing.xl},
   field: {marginBottom: Spacing.hp},
   fieldLabel: {...Typography.bodyBold, marginBottom: Spacing.sm},
@@ -1034,8 +1036,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    // With the page's own top padding (or the list gap) this comes to the section gap.
-    marginTop: Layout.sectionGap - Spacing.sm,
     marginBottom: Layout.contentGap,
   },
   cardsTitle: {fontFamily: 'NotoSansDevanagari-SemiBold', fontSize: scaleFont(15), lineHeight: scaleLineHeight(22)},
@@ -1085,7 +1085,7 @@ const styles = StyleSheet.create({
   useTitle: {...Typography.bodyBold},
   useText: {...Typography.caption, marginTop: scaleFont(2)},
   divider: {height: 1},
-  earningsLink: {minHeight: scaleFont(48), alignItems: 'center', justifyContent: 'center', opacity: 0.4},
+  earningsLink: {minHeight: scaleFont(48), alignItems: 'center', justifyContent: 'center'},
   earningsText: {...Typography.bodyBold},
   safe: {
     flexDirection: 'row',

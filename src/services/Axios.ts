@@ -15,7 +15,7 @@ const Axios = axios.create({
 });
 
 // Keep financial details, phone numbers and location data out of the logs.
-const isPrivate = (url = '') => /\/bank-accounts|\/referrals$|\/location\/|\/job-location\b|\/vendor\/home\b/.test(url);
+const isPrivate = (url = '') => /\/bank-accounts|\/referrals$|\/location\/|\/job-location\b|\/vendor\/(home|id-card)\b/.test(url);
 
 // ─── Request interceptor: attach access token + log ──────────────────────────
 Axios.interceptors.request.use(async (reqConfig) => {
@@ -62,6 +62,7 @@ Axios.interceptors.response.use(
     const isAuthEndpoint = original?.url?.includes('/auth/');
 
     if (error.response?.status === 401 && !original._retry && !isAuthEndpoint) {
+      original._retry = true;
       if (isRefreshing) {
         // Queue while a refresh is already in flight
         return new Promise((resolve, reject) => {
@@ -72,7 +73,6 @@ Axios.interceptors.response.use(
         });
       }
 
-      original._retry = true;
       isRefreshing = true;
 
       try {

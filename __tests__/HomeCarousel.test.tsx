@@ -109,6 +109,9 @@ test('the location heading, pencil and address share one edit action below the g
   const payment = buttons.find(button => button.props.accessibilityLabel === 'सुरक्षित और समय पर भुगतान');
   ReactTestRenderer.act(() => { payment!.props.onPress(); });
   expect(mockNavigation.navigate).toHaveBeenLastCalledWith('BankAccount');
+  const insurance = buttons.find(button => button.findAllByType(Text).some(node => textContent(node) === 'बीमा देखें'));
+  ReactTestRenderer.act(() => { insurance!.props.onPress(); });
+  expect(mockNavigation.navigate).toHaveBeenLastCalledWith('Insurance');
   ReactTestRenderer.act(() => renderer.unmount());
 });
 
