@@ -1,12 +1,12 @@
 import React from 'react';
-import {Text, TouchableOpacity} from 'react-native';
+import {Image, Text, TouchableOpacity} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {ProfileScreen} from '../src/screens/profile/ProfileScreen';
 import {ProfileSettingsScreen} from '../src/screens/profile/ProfileSettingsScreen';
 
 const mockNavigation = {goBack: jest.fn(), navigate: jest.fn()};
 const mockSignOut = jest.fn();
-let mockVendor: {name: string; mobile: string; location: string} | undefined;
+let mockVendor: {name: string; mobile: string; location: string; profileImageUrl?: string} | undefined;
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => mockNavigation}));
 jest.mock('react-native-config', () => ({}));
@@ -21,6 +21,7 @@ jest.mock('../src/context', () => ({
     vendorName: mockVendor ? mockVendor.name : 'Tanishka Gupta',
     vendorMobile: mockVendor ? mockVendor.mobile : '9999999999',
     vendorLocation: mockVendor?.location,
+    profileImageUrl: mockVendor?.profileImageUrl,
     signOut: mockSignOut,
   }),
 }));
@@ -97,6 +98,19 @@ test.each([
     press('वापस');
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   }
+});
+
+test('a vendor photo replaces the initial and a failed image does not leave a blank avatar', async () => {
+  const profileImageUrl = 'https://example.test/photo.jpg';
+  mockVendor = {name: 'Meera', mobile: '0000000000', location: '', profileImageUrl};
+  await renderMenu(<ProfileScreen />);
+  const image = renderer.root.findAllByType(Image).find(item => item.props.accessibilityLabel === 'प्रोफाइल फोटो');
+  expect(image?.props.source).toEqual({uri: profileImageUrl});
+  expect(labels()).not.toContain('M');
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  act(() => image?.props.onError());
+  expect(labels()).toContain('M');
+  expect(warn).toHaveBeenCalledWith('[Profile] Could not display the profile photo');
 });
 
 test('signed-in details and the existing shortcuts stay accessible under My Settings', async () => {

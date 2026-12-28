@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -7,11 +7,12 @@ import {BlurEllipse} from '../../components/BlurEllipse';
 import {MKCLogoIconBlue} from '../../assets/images/MKCLogoIconBlue';
 import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
 import {ScreenHeader} from '../../components/ScreenHeader';
+import {ProfilePhoto} from '../../components/ProfilePhoto';
 import {Glyph} from '../../components/Glyph';
 import {EmptyState} from '../../components/EmptyState';
-import {useTheme} from '../../context';
+import {useAuth, useTheme} from '../../context';
 import {BorderRadius, FontSizes, Layout, Spacing, Typography, scaleFont, scaleLineHeight} from '../../constants';
-import {fetchVendorHome, type CurrentClient, type VendorHomeData} from '../../services/authApi';
+import type {CurrentClient, VendorHomeData} from '../../services/authApi';
 import banner from '../../assets/idCardBanner.jpg';
 import LogoWhite from '../../assets/mkcLogoWhite.svg';
 import IDCardIcon from '../../assets/icons/idCardTab.svg';
@@ -59,11 +60,9 @@ function IdCard({home}: {home: VendorHomeData}) {
           <LogoWhite width={scaleFont(78)} height={(scaleFont(78) * 870) / 1970} style={styles.logo} />
         </View>
         <View style={[styles.photo, {backgroundColor: colors.card}]}>
-          {vendor.photoUrl ? (
-            <Image source={{uri: vendor.photoUrl}} accessibilityLabel="प्रोफाइल फोटो" style={styles.photoImage} />
-          ) : (
+          <ProfilePhoto>
             <Text style={[styles.initial, {color: muted}]}>{name.charAt(0).toUpperCase()}</Text>
-          )}
+          </ProfilePhoto>
         </View>
         <Text style={[styles.name, {color: colors.text}]}>{name || NONE}</Text>
         {!!vendor.services?.length && <Text style={[styles.role, {color: blue}]}>{vendor.services.join(' & ')}</Text>}
@@ -153,6 +152,7 @@ function ClientCard({client}: {client: CurrentClient}) {
 }
 
 export function IDCardScreen() {
+  const {loadVendorHome} = useAuth();
   const {colors, isDark} = useTheme();
   const muted = isDark ? colors.textSecondary : colors.textMuted;
   const [home, setHome] = useState<VendorHomeData | null>(null);
@@ -161,16 +161,12 @@ export function IDCardScreen() {
   const load = useCallback(async () => {
     setError('');
     try {
-      setHome(await fetchVendorHome());
+      setHome(await loadVendorHome());
     } catch (failure) {
       setError((failure as Error).message);
     }
-  }, []);
+  }, [loadVendorHome]);
 
-  // Loaded before the tab is opened, then refreshed on each visit.
-  useEffect(() => {
-    load();
-  }, [load]);
   useFocusEffect(
     useCallback(() => {
       load();
@@ -181,8 +177,6 @@ export function IDCardScreen() {
 
   return (
     <View style={[styles.flex, {backgroundColor: colors.background}]}>
-      {/* White header up to the top of the phone. No StatusBar here: this tab is
-          mounted while Home is showing and would override Home's. */}
       <SafeAreaView edges={['top']} style={{backgroundColor: colors.background}}>
         {/* A bottom tab, so there is nothing to go back to. */}
         <ScreenHeader title="आईडी कार्ड" back={false} />
@@ -291,7 +285,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  photoImage: {width: '100%', height: '100%'},
   initial: {fontSize: scaleFont(40), fontWeight: '600'},
   name: {...Typography.bodyBold, marginTop: scaleFont(10), textAlign: 'center'},
   role: {...Typography.bodyBold, textAlign: 'center'},

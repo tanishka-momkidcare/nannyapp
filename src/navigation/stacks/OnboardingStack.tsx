@@ -1,6 +1,6 @@
 import React from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import {WelcomeScreen} from '../../screens';
+import {WelcomeScreen} from '../../screens/onboarding';
 import type {OnboardingStackParamList} from '../types';
 
 const Stack = createNativeStackNavigator<OnboardingStackParamList>();

@@ -1,6 +1,6 @@
 export { locationTrackingEngine } from './LocationTrackingEngine';
 export { locationBatchManager } from './LocationBatchManager';
-export { uploadLocationBatch, fetchActiveShift, reportFraudAlert, fetchTrackingConfig } from './locationApi';
+export { uploadLocationBatch, fetchActiveShift, reportFraudAlert } from './locationApi';
 export { checkForFraudSignals, checkMockLocation, resetFraudState } from './FraudDetection';
 export { distanceBetween, distanceBetweenPoints, isInsideRadius, hasMovedSignificantly } from './geoUtils';
 export { checkAllPermissions, checkShiftReadiness, requestActivityRecognitionPermission, checkBackgroundLocationReady } from './permissions';

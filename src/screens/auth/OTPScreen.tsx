@@ -52,6 +52,7 @@ export function OTPScreen({ route, navigation }: Props) {
     if (match) {
       const digits = match[1].split('');
       setOtp(digits);
+      setErrorMsg('');
       inputRefs.current[OTP_LENGTH - 1]?.focus();
     }
   }, []);
@@ -109,13 +110,24 @@ export function OTPScreen({ route, navigation }: Props) {
   }, [timer]);
 
   function handleChange(text: string, index: number) {
-    const digit = text.replace(/\D/g, '').slice(-1);
+    let digits = text.replace(/\D/g, '');
+    if (text && !digits) return;
+    // A platform may append the pasted code to an existing digit instead of replacing it.
+    if (digits.length === OTP_LENGTH + 1 && otp[index] && digits.startsWith(otp[index])) {
+      digits = digits.slice(1);
+    }
+    const start = digits.length >= OTP_LENGTH ? 0 : index;
     const next = [...otp];
-    next[index] = digit;
+    if (!digits) {
+      next[index] = '';
+    } else {
+      const inserted = digits.slice(0, OTP_LENGTH - start);
+      next.splice(start, inserted.length, ...inserted);
+    }
     setOtp(next);
     if (errorMsg) setErrorMsg('');
-    if (digit && index < OTP_LENGTH - 1) {
-      inputRefs.current[index + 1]?.focus();
+    if (digits) {
+      inputRefs.current[Math.min(start + digits.length, OTP_LENGTH - 1)]?.focus();
     }
   }
 
@@ -264,7 +276,7 @@ export function OTPScreen({ route, navigation }: Props) {
                 handleKeyPress(nativeEvent.key, i)
               }
               keyboardType="number-pad"
-              maxLength={1}
+              accessibilityLabel={`OTP ${i + 1}`}
               textAlign="center"
               selectTextOnFocus
               textContentType={i === 0 ? 'oneTimeCode' : 'none'}

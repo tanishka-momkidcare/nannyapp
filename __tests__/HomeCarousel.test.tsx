@@ -11,8 +11,8 @@ import {submitJobApplication} from '../src/services/jobApplicationApi';
 
 const mockShow = jest.fn();
 const mockHide = jest.fn();
-const mockNavigation = {addListener: jest.fn(() => jest.fn()), navigate: jest.fn()};
-let mockProfile: {name: string; address: string} | undefined;
+const mockNavigation = {addListener: jest.fn(() => jest.fn()), navigate: jest.fn(), isFocused: jest.fn(() => false)};
+let mockProfile: {name: string; address: string; profileImageUrl?: string} | undefined;
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => mockNavigation}));
 jest.mock('react-native-config', () => ({}));
@@ -38,6 +38,8 @@ jest.mock('../src/context', () => ({
     vendorName: mockProfile?.name ?? 'Tanishka Gupta',
     vendorMobile: null,
     vendorLocation: mockProfile?.address ?? null,
+    profileImageUrl: mockProfile?.profileImageUrl,
+    loadVendorHome: require('../src/services/authApi').fetchVendorHome,
     updateVendorLocation: jest.fn(),
     setHasJobLocation: jest.fn(),
   }),
@@ -124,6 +126,22 @@ test('the status under the greeting is the category sent by the server', async (
   await ReactTestRenderer.act(async () => listeners[listeners.length - 1][1]());
   expect(status()[0]).toBe('स्टेटस: Qualified');
   ReactTestRenderer.act(() => renderer.unmount());
+});
+
+test('an already focused Home loads once and displays the shared vendor photo', async () => {
+  const profileImageUrl = 'https://example.test/home.jpg';
+  mockProfile = {name: 'Demo', address: '', profileImageUrl};
+  mockNavigation.isFocused.mockReturnValueOnce(true);
+  jest.mocked(fetchVendorHome).mockClear().mockResolvedValueOnce({
+    vendor: {id: 'one', firstName: 'Demo', lastName: '', mobile: '0000000000', category: null, profileImage: profileImageUrl},
+    primaryLocation: null, secondaryLocations: [],
+  });
+  const {renderer} = renderMotionAwareHome();
+  await ReactTestRenderer.act(async () => {});
+  expect(fetchVendorHome).toHaveBeenCalledTimes(1);
+  expect(renderer.root.findByProps({accessibilityLabel: 'प्रोफाइल फोटो'}).props.source).toEqual({uri: profileImageUrl});
+  ReactTestRenderer.act(() => renderer.unmount());
+  mockProfile = undefined;
 });
 
 test('signed-in Home shows the vendor initial, name, and address instead of preview labels', () => {

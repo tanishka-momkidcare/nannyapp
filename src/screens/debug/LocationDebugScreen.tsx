@@ -22,7 +22,6 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {ScreenHeader} from '../../components/ScreenHeader';
 import {useAuth, useTheme, useLocationTrackingContext} from '../../context';
 import Axios from '../../services/Axios';
@@ -89,7 +88,7 @@ interface GlobalCounts {
 export function LocationDebugScreen() {
   const {colors, isDark} = useTheme();
   const {vendorId} = useAuth();
-  const {trackingState: engineState, isInitialized: engineReady, activeShift: contextShift, lastSentAt, sendCount} = useLocationTrackingContext();
+  const {trackingState: engineState, isInitialized: engineReady, lastSentAt, sendCount} = useLocationTrackingContext();
 
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [nannyData, setNannyData] = useState<NannyData | null>(null);

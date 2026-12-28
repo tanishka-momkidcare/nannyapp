@@ -2,6 +2,7 @@ import React from 'react';
 import Svg, {Path} from 'react-native-svg';
 
 const GLYPHS = {
+  refresh: 'M20 5v6h-6M20 11a8 8 0 1 0-1 5',
   download: 'M12 3v12m0 0 5-5m-5 5-5-5M4 17v3h16v-3',
   upload: 'M12 16V4m0 0L7 9m5-5 5 5M4 17v3h16v-3',
   edit: 'M4 20h4L19 9l-4-4L4 16v4Zm10-14 4 4',

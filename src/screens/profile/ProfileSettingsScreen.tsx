@@ -13,6 +13,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import Svg, {Circle, Path, type SvgProps} from 'react-native-svg';
 import {ScreenWrapper} from '../../components/ScreenWrapper';
 import {ScreenHeader} from '../../components/ScreenHeader';
+import {ProfilePhoto} from '../../components/ProfilePhoto';
 import {SupportBanner} from '../../components/SupportBanner';
 import {useAuth, useTheme} from '../../context';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
@@ -110,11 +111,13 @@ function ProfileCard() {
       style={[styles.card, styles.profile, isDark && {backgroundColor: colors.surface}]}>
       <View style={[styles.avatar, isDark && {backgroundColor: colors.avatarBackground}]}>
         <View style={[styles.initialCircle, isDark && {backgroundColor: colors.avatarOverlay}]}>
-          {initial ? (
-            <Text style={[styles.initial, {color: colors.text}]}>{initial}</Text>
-          ) : (
-            <ProfileIcon width={Spacing.lg} height={Spacing.lg} fill={colors.textSecondary} />
-          )}
+          <ProfilePhoto>
+            {initial ? (
+              <Text style={[styles.initial, {color: colors.text}]}>{initial}</Text>
+            ) : (
+              <ProfileIcon width={Spacing.lg} height={Spacing.lg} fill={colors.textSecondary} />
+            )}
+          </ProfilePhoto>
         </View>
         <View style={[styles.statusDot, {borderColor: colors.background}, isDark && {backgroundColor: colors.success}]} />
       </View>
@@ -207,7 +210,6 @@ export function ProfileSettingsScreen() {
 
 export function ProfileMenu({withTabBar}: MenuProps) {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
-  const {colors} = useTheme();
   const {signOut, vendorLocation} = useAuth();
   const reduceMotion = useReducedMotion();
   const [settingsOpen, setSettingsOpen] = useState(false);

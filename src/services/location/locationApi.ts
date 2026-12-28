@@ -8,10 +8,9 @@
  * - Uploading location batches
  * - Fetching shift assignments
  * - Reporting fraud alerts
- * - Fetching tracking config from server
  */
 
-import type { LocationBatch, ShiftAssignment, FraudAlert, TrackingConfig } from './types';
+import type { LocationBatch, ShiftAssignment, FraudAlert } from './types';
 import Axios from '../Axios';
 import {config} from '../../constants/config';
 
@@ -19,9 +18,16 @@ import {config} from '../../constants/config';
 
 export async function uploadLocationBatch(batch: LocationBatch): Promise<boolean> {
   try {
-    await Axios.post(`${config.API_HOST}/api/v1/location/batch`, batch);
+    const {data} = await Axios.post<{success: boolean}>(
+      `${config.API_HOST}/api/v1/location/batch`, batch, {timeout: 15_000},
+    );
+    if (data?.success !== true) {
+      console.warn('[Location] Batch was not acknowledged by the server');
+      return false;
+    }
     return true;
   } catch {
+    console.warn('[Location] Batch upload failed');
     return false;
   }
 }
@@ -31,15 +37,14 @@ export async function uploadLocationBatch(batch: LocationBatch): Promise<boolean
 export async function fetchActiveShift(
   nannyId: string,
 ): Promise<ShiftAssignment | null> {
-  try {
-    const { data } = await Axios.get<{ shift: ShiftAssignment | null }>(
-      `${config.API_HOST}/api/v1/location/shifts/active`,
-      { params: { nannyId } },
-    );
-    return data.shift;
-  } catch {
-    return null;
+  const { data } = await Axios.get<{ shift: ShiftAssignment | null }>(
+    `${config.API_HOST}/api/v1/location/shifts/active`,
+    { params: { nannyId }, timeout: 15_000 },
+  );
+  if (data?.shift === undefined) {
+    throw new Error('Active shift response must include a shift or explicit null');
   }
+  return data.shift;
 }
 
 // ─── Fraud Alerts ────────────────────────────────────────────────────────────
@@ -48,17 +53,4 @@ export async function reportFraudAlert(
   alert: Omit<FraudAlert, 'id' | 'resolved'>,
 ): Promise<void> {
   await Axios.post(`${config.API_HOST}/api/v1/location/fraud/alert`, alert);
-}
-
-// ─── Server Config ───────────────────────────────────────────────────────────
-
-export async function fetchTrackingConfig(): Promise<Partial<TrackingConfig> | null> {
-  try {
-    const { data } = await Axios.get<Partial<TrackingConfig>>(
-      `${config.API_HOST}/api/v1/location/config`,
-    );
-    return data;
-  } catch {
-    return null;
-  }
 }

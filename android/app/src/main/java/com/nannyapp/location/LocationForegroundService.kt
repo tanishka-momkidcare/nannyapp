@@ -6,14 +6,22 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import com.google.android.gms.location.*
+import com.nannyapp.BuildConfig
+import com.nannyapp.MainActivity
+import com.nannyapp.location.LocationCadence.FRESH_MS
+import com.nannyapp.location.LocationCadence.MOVING_MS
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStreamWriter
@@ -30,7 +38,7 @@ import java.util.concurrent.TimeUnit
  *
  * Uses WorkManager periodic keepalive to restart itself if killed by OEM.
  */
-class LocationForegroundService : Service() {
+class LocationForegroundService : Service(), Application.ActivityLifecycleCallbacks {
 
     companion object {
         private const val TAG = "LocationFgService"
@@ -42,11 +50,28 @@ class LocationForegroundService : Service() {
         private const val KEY_AUTH_TOKEN = "authToken"
         private const val KEY_SERVICE_ACTIVE = "serviceActive"
         private const val KEEPALIVE_WORK_NAME = "location_keepalive"
+        private const val KEY_FENCE = "shiftFence"
+
+        fun saveFence(context: Context, id: String, lat: Double, lng: Double, radius: Float, end: Long) {
+            val fence = JSONObject().put("id", id).put("latitude", lat).put("longitude", lng)
+                .put("radius", radius.toDouble()).put("endTime", end)
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_FENCE, fence.toString()).apply()
+        }
+
+        fun clearFence(context: Context, id: String? = null) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val fence = prefs.getString(KEY_FENCE, null) ?: return
+            if (id == null || JSONObject(fence).getString("id") == id) {
+                prefs.edit().remove(KEY_FENCE).apply()
+            }
+        }
 
         /** Call from JS bridge to persist config for the service. */
         fun saveConfig(context: Context, vendorId: String, apiBase: String, authToken: String) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (prefs.getString(KEY_VENDOR_ID, null) != vendorId) clearFence(context)
+            prefs.edit()
                 .putString(KEY_VENDOR_ID, vendorId)
                 .putString(KEY_API_BASE, apiBase)
                 .putString(KEY_AUTH_TOKEN, authToken)
@@ -65,7 +90,14 @@ class LocationForegroundService : Service() {
         fun isConfigured(context: Context): Boolean {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             return prefs.getBoolean(KEY_SERVICE_ACTIVE, false) &&
-                   prefs.getString(KEY_VENDOR_ID, null) != null
+                !prefs.getString(KEY_VENDOR_ID, null).isNullOrBlank() &&
+                !prefs.getString(KEY_API_BASE, null).isNullOrBlank() &&
+                !prefs.getString(KEY_AUTH_TOKEN, null).isNullOrBlank() &&
+                ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                    ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                        PackageManager.PERMISSION_GRANTED)
         }
 
         /** Start the service from any context (WorkManager, BroadcastReceiver, etc.) */
@@ -91,14 +123,27 @@ class LocationForegroundService : Service() {
     private var locationCallback: LocationCallback? = null
     private var vendorId: String? = null
     private var apiBase: String? = null
-    private var authToken: String? = null
-    private var isExplicitStop = false
+    private var lastUpload: Location? = null
+    private var uploading = false
+    private var requestingFix = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val retryRegistration = Runnable {
+        if (isConfigured(this)) startSelfSufficientTracking() else stopSelf()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        application.registerActivityLifecycleCallbacks(this)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.i(TAG, "onStartCommand called")
-        isExplicitStop = false
+        if (!isConfigured(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         val title = intent?.getStringExtra("title") ?: "Momkidcare"
         val body = intent?.getStringExtra("body") ?: "Location tracking active"
@@ -114,13 +159,26 @@ class LocationForegroundService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
 
-        startForeground(NOTIFICATION_ID, notification)
+        try {
+            startForeground(NOTIFICATION_ID, notification)
+        } catch (error: SecurityException) {
+            Log.w(TAG, "Location permission changed while starting the service", error)
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         // Load config from SharedPreferences
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        vendorId = prefs.getString(KEY_VENDOR_ID, null)
+        val configuredVendor = prefs.getString(KEY_VENDOR_ID, null)
+        if (locationCallback != null && vendorId == configuredVendor && apiBase == prefs.getString(KEY_API_BASE, null)) {
+            if (intent?.hasExtra("fromApp") == true) requestQuickFix()
+            return START_STICKY
+        }
+        vendorId = configuredVendor
         apiBase = prefs.getString(KEY_API_BASE, null)
-        authToken = prefs.getString(KEY_AUTH_TOKEN, null)
+        lastUpload = null
+        uploading = false
+        requestingFix = false
 
         // Start self-sufficient location tracking
         startSelfSufficientTracking()
@@ -132,26 +190,29 @@ class LocationForegroundService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        Log.i(TAG, "App removed from recents — service continues running")
-        // Don't stop tracking — let the service keep running independently
-        // WorkManager keepalive will restart if OEM kills us
+        if (BuildConfig.DEBUG) Log.d(TAG, "Task removed; tracking service still active")
+        requestQuickFix()
         super.onTaskRemoved(rootIntent)
     }
 
-    override fun onDestroy() {
-        Log.i(TAG, "onDestroy called, explicitStop=$isExplicitStop")
-        if (isExplicitStop) {
-            // Only clean up if explicitly stopped (e.g. user logged out)
-            stopSelfSufficientTracking()
-            WorkManager.getInstance(this).cancelUniqueWork(KEEPALIVE_WORK_NAME)
-        }
-        // If NOT explicit stop (killed by system/OEM), WorkManager will restart us
-        super.onDestroy()
+    override fun onActivityResumed(activity: Activity) {
+        if (activity is MainActivity) requestQuickFix()
     }
 
-    /** Called by NannyLocationModule.stopForegroundService() */
-    fun markExplicitStop() {
-        isExplicitStop = true
+    override fun onActivityStopped(activity: Activity) {
+        if (activity is MainActivity && !activity.isChangingConfigurations) requestQuickFix()
+    }
+
+    override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+    override fun onActivityStarted(activity: Activity) = Unit
+    override fun onActivityPaused(activity: Activity) = Unit
+    override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+    override fun onActivityDestroyed(activity: Activity) = Unit
+
+    override fun onDestroy() {
+        application.unregisterActivityLifecycleCallbacks(this)
+        stopSelfSufficientTracking()
+        super.onDestroy()
     }
 
     // ─── WorkManager keepalive ──────────────────────────────────────────────
@@ -188,6 +249,7 @@ class LocationForegroundService : Service() {
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
             != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "Location permission not granted")
+            stopSelf()
             return
         }
 
@@ -198,48 +260,141 @@ class LocationForegroundService : Service() {
 
         val request = LocationRequest.Builder(
             Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-            1 * 60 * 1000L // 1 minute — send even if stationary
+            MOVING_MS
         ).apply {
-            setMinUpdateDistanceMeters(0f) // No displacement filter — always send
+            setMinUpdateIntervalMillis(MOVING_MS)
+            setMaxUpdateAgeMillis(FRESH_MS)
             setWaitForAccurateLocation(false)
-            setMaxUpdateDelayMillis(2 * 60 * 1000L) // batch for 2 min max
         }.build()
 
-        locationCallback = object : LocationCallback() {
+        val callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
-                result.lastLocation?.let { loc ->
-                    Log.d(TAG, "Location received: (${loc.latitude}, ${loc.longitude}) acc=${loc.accuracy}m")
-                    postLocationBatch(loc.latitude, loc.longitude, loc.accuracy.toDouble(), loc.time)
-                }
+                if (locationCallback !== this) return
+                if (BuildConfig.DEBUG && result.lastLocation != null) Log.d(TAG, "Periodic location received")
+                result.lastLocation?.let { deliver(it, transition = false) }
             }
         }
+        locationCallback = callback
+        try {
+            fusedClient?.requestLocationUpdates(request, callback, Looper.getMainLooper())
+                ?.addOnFailureListener { error ->
+                    if (locationCallback === callback) {
+                        Log.w(TAG, "Location registration failed; retrying in two minutes", error)
+                        handler.postDelayed(retryRegistration, MOVING_MS)
+                    }
+                }
+            requestQuickFix()
+        } catch (error: SecurityException) {
+            Log.w(TAG, "Permission lost while registering for location", error)
+            stopSelf()
+        }
+    }
 
-        fusedClient?.requestLocationUpdates(request, locationCallback!!, Looper.getMainLooper())
-        Log.i(TAG, "Self-sufficient tracking started for vendor=$vendorId")
+    @SuppressLint("MissingPermission")
+    private fun requestQuickFix(precise: Boolean = false, transition: Boolean = true) {
+        val client = fusedClient ?: return
+        if (requestingFix || uploading || !sessionActive()) return
+        val previous = lastUpload
+        if (previous != null &&
+            SystemClock.elapsedRealtimeNanos() - previous.elapsedRealtimeNanos < FRESH_MS * 1_000_000L) return
+        val request = CurrentLocationRequest.Builder()
+            .setPriority(if (precise) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+            .setMaxUpdateAgeMillis(if (precise) 0L else FRESH_MS)
+            .setDurationMillis(6_000L)
+            .build()
+        val fix = try {
+            client.getCurrentLocation(request, null)
+        } catch (error: SecurityException) {
+            Log.w(TAG, "Permission lost during location request", error)
+            stopSelf()
+            return
+        }
+        requestingFix = true
+        fix.addOnCompleteListener { task ->
+            if (client !== fusedClient) return@addOnCompleteListener
+            requestingFix = false
+            if (task.isSuccessful) {
+                task.result?.let { deliver(it, transition, allowRefinement = !precise) }
+            } else {
+                Log.w(TAG, "Quick location request failed", task.exception)
+            }
+        }
+    }
+
+    private fun sessionActive(): Boolean {
+        if (!isConfigured(this)) {
+            stopSelf()
+            return false
+        }
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_VENDOR_ID, null) == vendorId && prefs.getString(KEY_API_BASE, null) == apiBase
+    }
+
+    private fun deliver(loc: Location, transition: Boolean, allowRefinement: Boolean = true) {
+        if (uploading || !sessionActive()) return
+        val previous = lastUpload
+        if (previous != null) {
+            val age = (loc.elapsedRealtimeNanos - previous.elapsedRealtimeNanos) / 1_000_000L
+            if (!LocationCadence.shouldReport(age, previous.distanceTo(loc), transition)) return
+        }
+        if (!loc.hasAccuracy() || loc.accuracy > 50f) {
+            if (allowRefinement) requestQuickFix(precise = true, transition = transition)
+            else Log.w(TAG, "No sufficiently accurate location available")
+            return
+        }
+        if (NannyLocationModule.forwardLocation(loc)) {
+            lastUpload = loc
+        } else {
+            postLocationBatch(loc)
+        }
     }
 
     private fun stopSelfSufficientTracking() {
+        handler.removeCallbacks(retryRegistration)
+        requestingFix = false
+        uploading = false
         locationCallback?.let { fusedClient?.removeLocationUpdates(it) }
         locationCallback = null
         fusedClient = null
     }
 
-    private fun postLocationBatch(lat: Double, lng: Double, accuracy: Double, timestamp: Long) {
+    private fun insideFence(location: Location): Boolean {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val fence = JSONObject(prefs.getString(KEY_FENCE, null) ?: return false)
+        if (System.currentTimeMillis() >= fence.getLong("endTime")) {
+            clearFence(this, fence.getString("id"))
+            return false
+        }
+        val distance = FloatArray(1)
+        Location.distanceBetween(location.latitude, location.longitude,
+            fence.getDouble("latitude"), fence.getDouble("longitude"), distance)
+        return distance[0] <= fence.getDouble("radius")
+    }
+
+    private fun postLocationBatch(loc: Location) {
         val vid = vendorId ?: return
         val base = apiBase ?: return
+        val callback = locationCallback ?: return
+        uploading = true
 
         // Run HTTP on background thread
         Thread {
+            var conn: HttpURLConnection? = null
+            var acknowledged = false
             try {
+                val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                if (!isConfigured(this) || prefs.getString(KEY_VENDOR_ID, null) != vid ||
+                    prefs.getString(KEY_API_BASE, null) != base) return@Thread
+                val authToken = prefs.getString(KEY_AUTH_TOKEN, null) ?: return@Thread
                 val point = JSONObject().apply {
-                    put("latitude", lat)
-                    put("longitude", lng)
-                    put("accuracy", accuracy)
-                    put("timestamp", timestamp)
+                    put("latitude", loc.latitude)
+                    put("longitude", loc.longitude)
+                    put("accuracy", loc.accuracy.toDouble())
+                    put("timestamp", loc.time)
                     put("activityType", "UNKNOWN")
                     put("provider", "foreground-service")
-                    put("isInsideGeofence", false)
-                    put("isMock", false)
+                    put("isInsideGeofence", insideFence(loc))
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) put("isMock", loc.isMock)
                 }
 
                 val body = JSONObject().apply {
@@ -252,10 +407,10 @@ class LocationForegroundService : Service() {
                 }
 
                 val url = URL("$base/api/v1/location/batch")
-                val conn = url.openConnection() as HttpURLConnection
+                conn = url.openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json")
-                authToken?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+                conn.setRequestProperty("Authorization", "Bearer $authToken")
                 conn.doOutput = true
                 conn.connectTimeout = 15_000
                 conn.readTimeout = 15_000
@@ -263,15 +418,24 @@ class LocationForegroundService : Service() {
                 OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
 
                 val code = conn.responseCode
-                conn.disconnect()
-
-                if (code in 200..299) {
-                    Log.d(TAG, "Batch sent: ($lat, $lng) acc=${accuracy}m")
+                if (code in 200..299 && conn.inputStream.bufferedReader().use {
+                        JSONObject(it.readText()).opt("success") == true
+                    }) {
+                    acknowledged = true
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Native location upload acknowledged")
                 } else {
                     Log.w(TAG, "Batch failed: HTTP $code")
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Batch send error: ${e.message}")
+            } finally {
+                conn?.disconnect()
+                handler.post {
+                    if (locationCallback === callback) {
+                        uploading = false
+                        if (acknowledged) lastUpload = loc
+                    }
+                }
             }
         }.start()
     }

@@ -1,11 +1,10 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import Geolocation from '@react-native-community/geolocation';
+import {getCurrentJobLocation, getCurrentPosition} from '../../services/location/currentPosition';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActivityIndicator,
   FlatList,
-  PermissionsAndroid,
-  Platform,
+  Alert,
   StatusBar,
   StyleSheet,
   Text,
@@ -15,15 +14,13 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {useNavigation} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
 import {useAuth, useTheme} from '../../context';
 import {ScreenHeader} from '../../components/ScreenHeader';
-import {BorderRadius, FontSizes, Spacing, GOOGLE_MAPS_API_KEY, reverseGeocode} from '../../constants';
+import {BorderRadius, FontSizes, Spacing, GOOGLE_MAPS_API_KEY} from '../../constants';
 import type {AppStackParamList} from '../../navigation/types';
-import {addJobLocation} from '../../services/jobLocationApi';
-
-type Props = NativeStackScreenProps<AppStackParamList, 'EditLocation'>;
 
 type PlacePrediction = {
   place_id: string;
@@ -46,15 +43,14 @@ type RecentSearch = {
 const RECENT_STORAGE_KEY = '@nannyapp_recent_location_edits';
 const MAX_RECENTS = 5;
 
-async function searchPlaces(query: string, lat: number, lng: number): Promise<PlacePrediction[]> {
+async function searchPlaces(query: string, anchor: {lat: number; lng: number} | null): Promise<PlacePrediction[]> {
   if (query.trim().length < 2) return [];
 
   try {
     const url =
       `https://maps.googleapis.com/maps/api/place/autocomplete/json` +
       `?input=${encodeURIComponent(query)}` +
-      `&location=${lat},${lng}` +
-      `&radius=50000` +
+      (anchor ? `&location=${anchor.lat},${anchor.lng}&radius=50000` : '') +
       `&language=hi` +
       `&components=country:in` +
       `&key=${GOOGLE_MAPS_API_KEY}`;
@@ -78,7 +74,7 @@ async function getPlaceDetails(placeId: string): Promise<{lat: number; lng: numb
     const data = await res.json();
 
     const loc = data.result?.geometry?.location;
-    if (!loc) return null;
+    if (!Number.isFinite(loc?.lat) || !Number.isFinite(loc?.lng)) return null;
 
     return {lat: loc.lat, lng: loc.lng};
   } catch {
@@ -110,148 +106,103 @@ async function clearRecents() {
   } catch {}
 }
 
-export function EditLocationScreen({navigation}: Props) {
+export function EditLocationScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList, 'EditLocation'>>();
   const {colors, isDark} = useTheme();
-  const {updateVendorLocation, vendorId, setHasJobLocation} = useAuth();
+  const {saveJobLocation, hasJobLocation} = useAuth();
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlacePrediction[]>([]);
   const [recents, setRecents] = useState<RecentSearch[]>([]);
   const [loading, setLoading] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
-  const [anchor, setAnchor] = useState<{lat: number; lng: number}>({lat: 28.6139, lng: 77.2090});
+  const [saving, setSaving] = useState(false);
+  const anchor = useRef<{lat: number; lng: number} | null>(null);
+  const pending = useRef(false);
+  const searchVersion = useRef(0);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
-    setTimeout(() => inputRef.current?.focus(), 250);
+    const focusTimer = setTimeout(() => inputRef.current?.focus(), 250);
     void loadRecents().then(setRecents);
-    void hydrateAnchorFromGPS();
+    getCurrentPosition().then(({coords}) => {
+      anchor.current = {lat: coords.latitude, lng: coords.longitude};
+    }).catch(() => console.warn('[JobLocation] Search proximity unavailable'));
+    return () => {
+      clearTimeout(focusTimer);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      searchVersion.current += 1;
+    };
   }, []);
 
-  const hydrateAnchorFromGPS = useCallback(async () => {
+  async function selectLocation(resolve: () => Promise<{label: string; lat: number; lng: number; recent?: RecentSearch}>) {
+    if (pending.current) return;
+    pending.current = true;
+    setGpsLoading(true);
     try {
-      if (Platform.OS === 'android') {
-        const granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
-        if (!granted) return;
+      const {label, lat, lng, recent} = await resolve();
+      if (!navigation.isFocused()) return;
+      setSaving(true);
+      await saveJobLocation(label, lat, lng);
+      if (recent) void saveRecent(recent);
+      // The first save replaces the setup stack; only an existing profile edit should pop.
+      if (hasJobLocation && navigation.isFocused() && navigation.canGoBack()) {
+        navigation.goBack();
       }
-
-      const current = await new Promise<{lat: number; lng: number}>((resolve, reject) => {
-        Geolocation.getCurrentPosition(
-          p => resolve({lat: p.coords.latitude, lng: p.coords.longitude}),
-          reject,
-          {enableHighAccuracy: false, timeout: 15000, maximumAge: 60000},
-        );
-      });
-
-      setAnchor(current);
-    } catch {}
-  }, []);
-
-  const applySelectedLocation = useCallback(async (label: string, lat: number, lng: number) => {
-    // Persist location label locally
-    await updateVendorLocation(label);
-
-    // Sync with backend job-location API
-    try {
-      if (vendorId) {
-        await addJobLocation({
-          vendorId,
-          latitude: lat,
-          longitude: lng,
-          address: label,
-        });
-      }
-    } catch (err) {
-      if (__DEV__) console.warn('[EditLocation] job-location API error:', err);
+    } catch (error) {
+      console.warn('[JobLocation] Selection failed', error instanceof Error ? error.message : 'GPS unavailable');
+      Alert.alert('लोकेशन सेव नहीं हुई', 'कृपया फिर से कोशिश करें या दूसरा एरिया चुनें।');
+    } finally {
+      pending.current = false;
+      setSaving(false);
+      setGpsLoading(false);
     }
-
-    // Ensure the job-location gate opens (no-op if already true)
-    // When the gate flips, React Navigation auto-resets the stack,
-    // so goBack() is only needed when already inside MainTabs.
-    const wasAlreadySet = await AsyncStorage.getItem('@nannyapp_has_job_location') === 'true';
-    await setHasJobLocation(true);
-
-    if (wasAlreadySet) {
-      navigation.goBack();
-    }
-    // else: conditional group switch handles navigation automatically
-  }, [navigation, updateVendorLocation, vendorId, setHasJobLocation]);
+  }
 
   const handleSearch = useCallback((text: string) => {
+    const version = ++searchVersion.current;
     setQuery(text);
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
     if (text.trim().length < 2) {
+      setLoading(false);
       setResults([]);
       return;
     }
 
     setLoading(true);
     debounceRef.current = setTimeout(async () => {
-      const predictions = await searchPlaces(text, anchor.lat, anchor.lng);
+      const predictions = await searchPlaces(text, anchor.current);
+      if (version !== searchVersion.current) return;
       setResults(predictions);
       setLoading(false);
     }, 350);
-  }, [anchor.lat, anchor.lng]);
+  }, []);
 
-  const handleSelectPlace = useCallback(async (prediction: PlacePrediction) => {
-    setLoading(true);
-    const details = await getPlaceDetails(prediction.place_id);
-    setLoading(false);
+  function fromRecent(recent: RecentSearch) {
+    const label = recent.main + (recent.secondary ? `, ${recent.secondary}` : '');
+    return {label, lat: recent.lat, lng: recent.lng, recent};
+  }
 
-    const areaName = prediction.structured_formatting.main_text +
-      (prediction.structured_formatting.secondary_text
-        ? `, ${prediction.structured_formatting.secondary_text}`
-        : '');
-
-    if (details) {
-      await saveRecent({
+  function handleSelectPlace(prediction: PlacePrediction) {
+    return selectLocation(async () => {
+      const details = await getPlaceDetails(prediction.place_id);
+      if (!details) throw new Error('Selected place has no coordinates');
+      return fromRecent({
         id: prediction.place_id,
         main: prediction.structured_formatting.main_text,
         secondary: prediction.structured_formatting.secondary_text,
-        lat: details.lat,
-        lng: details.lng,
+        ...details,
         timestamp: Date.now(),
       });
-      await applySelectedLocation(areaName, details.lat, details.lng);
-    } else {
-      await applySelectedLocation(areaName, anchor.lat, anchor.lng);
-    }
-  }, [applySelectedLocation]);
+    });
+  }
 
-  const handleSelectRecent = useCallback(async (recent: RecentSearch) => {
-    const areaName = recent.main + (recent.secondary ? `, ${recent.secondary}` : '');
-    await saveRecent(recent);
-    await applySelectedLocation(areaName, recent.lat, recent.lng);
-  }, [applySelectedLocation]);
-
-  const handleUseCurrentLocation = useCallback(async () => {
-    setGpsLoading(true);
-    try {
-      if (Platform.OS === 'android') {
-        const granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
-        if (!granted) {
-          setGpsLoading(false);
-          return;
-        }
-      }
-
-      const current = await new Promise<{lat: number; lng: number}>((resolve, reject) => {
-        Geolocation.getCurrentPosition(
-          p => resolve({lat: p.coords.latitude, lng: p.coords.longitude}),
-          reject,
-          {enableHighAccuracy: false, timeout: 20000, maximumAge: 60000},
-        );
-      });
-
-      const label = await reverseGeocode(current.lat, current.lng);
-      await applySelectedLocation(label, current.lat, current.lng);
-    } finally {
-      setGpsLoading(false);
-    }
-  }, [applySelectedLocation]);
+  function handleUseCurrentLocation() {
+    return selectLocation(getCurrentJobLocation);
+  }
 
   const handleClearRecents = useCallback(async () => {
     await clearRecents();
@@ -280,7 +231,7 @@ export function EditLocationScreen({navigation}: Props) {
             autoCorrect={false}
           />
           {query.length > 0 ? (
-            <TouchableOpacity onPress={() => { setQuery(''); setResults([]); }}>
+            <TouchableOpacity onPress={() => handleSearch('')}>
               <Ionicons name="close-circle" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           ) : null}
@@ -296,6 +247,7 @@ export function EditLocationScreen({navigation}: Props) {
           },
         ]}
         onPress={handleUseCurrentLocation}
+        disabled={gpsLoading}
         activeOpacity={0.75}>
         <View style={[s.gpsIconWrap, {backgroundColor: colors.primaryLight}]}> 
           {gpsLoading
@@ -304,7 +256,9 @@ export function EditLocationScreen({navigation}: Props) {
         </View>
         <View style={{flex: 1}}>
           <Text style={[s.gpsTitle, {color: colors.text}]}>वर्तमान लोकेशन उपयोग करें</Text>
-          <Text style={[s.gpsSub, {color: colors.textMuted}]}>GPS से ऑटो लोकेशन चुनें</Text>
+          <Text style={[s.gpsSub, {color: colors.textMuted}]}>
+            {saving ? 'सेव हो रहा है...' : gpsLoading ? 'लोकेशन ढूंढ रहे हैं...' : 'GPS से ऑटो लोकेशन चुनें'}
+          </Text>
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
       </TouchableOpacity>
@@ -324,7 +278,8 @@ export function EditLocationScreen({navigation}: Props) {
               <TouchableOpacity
                 style={[s.resultItem, {backgroundColor: colors.background}]}
                 activeOpacity={0.65}
-                onPress={() => { void handleSelectRecent(item); }}>
+                disabled={gpsLoading}
+                onPress={() => selectLocation(async () => fromRecent(item))}>
                 <View style={[s.resultIconWrap, {backgroundColor: isDark ? colors.accentSurface : colors.cardWarm}]}>
                   <Ionicons name="time-outline" size={18} color={colors.accent} />
                 </View>
@@ -335,7 +290,7 @@ export function EditLocationScreen({navigation}: Props) {
                 <Ionicons name="arrow-forward-outline" size={16} color={colors.textMuted} />
               </TouchableOpacity>
             )}
-            ItemSeparatorComponent={() => <View style={[s.sep, {backgroundColor: colors.separator}]} />}
+            ItemSeparatorComponent={() => <View style={[s.sep, {backgroundColor: colors.divider}]} />}
             showsVerticalScrollIndicator={false}
           />
         </View>
@@ -354,7 +309,8 @@ export function EditLocationScreen({navigation}: Props) {
                 <TouchableOpacity
                   style={[s.resultItem, {backgroundColor: colors.background}]}
                   activeOpacity={0.65}
-                  onPress={() => { void handleSelectPlace(item); }}>
+                  disabled={gpsLoading}
+                  onPress={() => handleSelectPlace(item)}>
                   <View style={[s.resultIconWrap, {backgroundColor: colors.iconCircleBackground}]}>
                     <Ionicons name="location-outline" size={18} color={colors.iconBlue} />
                   </View>
@@ -374,7 +330,7 @@ export function EditLocationScreen({navigation}: Props) {
                   <Text style={[s.emptyText, {color: colors.textMuted}]}>लोकेशन खोजें और चुनें</Text>
                 </View>
               }
-              ItemSeparatorComponent={() => <View style={[s.sep, {backgroundColor: colors.separator}]} />}
+              ItemSeparatorComponent={() => <View style={[s.sep, {backgroundColor: colors.divider}]} />}
               showsVerticalScrollIndicator={false}
             />
           )}

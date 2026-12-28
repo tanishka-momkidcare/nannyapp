@@ -30,7 +30,7 @@ test('the agreement opens part by part and all at once', async () => {
     renderer.root.findAllByType(TouchableOpacity).find(node =>
       node.findAllByType(Text).some(text => [text.props.children].flat().join('') === label),
     )!;
-  const purpose = () => texts(renderer).filter(text => text.startsWith('MOMKIDCARE® एक ऑनलाइन सेवा एग्रीगेटर प्लेटफ़ॉर्म है'));
+  const purpose = () => texts(renderer).filter(text => text.startsWith('Momkidcare® एक ऑनलाइन सेवा एग्रीगेटर प्लेटफ़ॉर्म है'));
   expect(purpose()).toHaveLength(0);
 
   await ReactTestRenderer.act(async () => button('उद्देश्य, सेवा की प्रकृति एवं संलग्नता मॉडल').props.onPress());

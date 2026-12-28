@@ -1,165 +1,82 @@
 import React, {useState} from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {BottomRightDecoration, ScreenWrapper} from '../../components';
-import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
-import {Spacing, Typography, BorderRadius} from '../../constants';
-import {useAuth, useTheme} from '../../context';
+import {StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {KeyboardAwareScrollView} from 'react-native-keyboard-aware-scroll-view';
+import {CountryCodePicker, DEFAULT_COUNTRY} from '../../components/CountryCodePicker';
+import {ScreenHeader} from '../../components/ScreenHeader';
+import {ScreenWrapper} from '../../components/ScreenWrapper';
+import {BorderRadius, FontSizes, Spacing} from '../../constants';
+import {useTheme} from '../../context';
 import type {AuthStackParamList} from '../../navigation/types';
+import {TermsAgreement} from './TermsAgreement';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'SignUp'>;
 
 export function SignUpScreen({navigation}: Props) {
   const {colors} = useTheme();
-  const {signIn} = useAuth();
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-
-  async function handleSignUp() {
-    if (!name.trim() || !email.trim() || !password.trim()) {
-      return;
-    }
-    if (password !== confirmPassword) {
-      return;
-    }
-    // TODO: Replace with actual API call
-    await signIn('dummy-auth-token');
-  }
+  const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
+  const [agreed, setAgreed] = useState(false);
 
   return (
     <ScreenWrapper>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
-          <View style={styles.header}>
-            <Text style={[Typography.h1, {color: colors.text}]}>Create Account</Text>
-            <Text style={[Typography.body, {color: colors.textSecondary, marginTop: Spacing.sm}]}>
-              Join our community of parents and nannies
-            </Text>
-          </View>
-
-          <View style={styles.form}>
-            <TextInput
-              style={[
-                styles.input,
-                {backgroundColor: colors.surface, color: colors.text, borderColor: colors.border},
-              ]}
-              placeholder="Full Name"
-              placeholderTextColor={colors.textSecondary}
-              autoCapitalize="words"
-              value={name}
-              onChangeText={setName}
-            />
-            <TextInput
-              style={[
-                styles.input,
-                {backgroundColor: colors.surface, color: colors.text, borderColor: colors.border},
-              ]}
-              placeholder="Email"
-              placeholderTextColor={colors.textSecondary}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={email}
-              onChangeText={setEmail}
-            />
-            <TextInput
-              style={[
-                styles.input,
-                {backgroundColor: colors.surface, color: colors.text, borderColor: colors.border},
-              ]}
-              placeholder="Password"
-              placeholderTextColor={colors.textSecondary}
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-            />
-            <TextInput
-              style={[
-                styles.input,
-                {backgroundColor: colors.surface, color: colors.text, borderColor: colors.border},
-              ]}
-              placeholder="Confirm Password"
-              placeholderTextColor={colors.textSecondary}
-              secureTextEntry
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-            />
-
-            <TouchableOpacity
-              style={[styles.button, {backgroundColor: colors.primary}]}
-              onPress={handleSignUp}
-              activeOpacity={0.8}>
-              <Text style={[Typography.button, {color: colors.buttonPrimaryText}]}>Sign Up</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.footer}>
-            <Text style={[Typography.caption, {color: colors.textSecondary}]}>
-              Already have an account?{' '}
-            </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('SignIn')}>
-              <Text style={[Typography.caption, {color: colors.textBlue, fontWeight: '600'}]}>
-                Sign In
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-
-      <BottomRightDecoration
-        icon={<LoginScreenBottomIcon width={280} height={280} />}
-      />
+      <ScreenHeader title="नया खाता बनाएं" />
+      <KeyboardAwareScrollView enableOnAndroid keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <Text style={[styles.title, {color: colors.text}]}>Momkidcare से जुड़ें</Text>
+        <Text style={[styles.notice, {color: colors.textMuted}]}>
+          नया रजिस्ट्रेशन जल्द शुरू होगा। अभी आपकी जानकारी सेव नहीं होगी।
+        </Text>
+        <View style={[styles.field, {backgroundColor: colors.inputBackground}]}>
+          <TextInput
+            accessibilityLabel="पूरा नाम"
+            placeholder="पूरा नाम"
+            placeholderTextColor={colors.inputPlaceholder}
+            style={[styles.input, {color: colors.inputText}]}
+            autoCapitalize="words"
+            autoComplete="name"
+            value={name}
+            onChangeText={setName}
+          />
+        </View>
+        <View style={[styles.field, {backgroundColor: colors.inputBackground}]}>
+          <CountryCodePicker selected={country} onSelect={setCountry} />
+          <TextInput
+            accessibilityLabel="मोबाइल नंबर"
+            placeholder="मोबाइल नंबर"
+            placeholderTextColor={colors.inputPlaceholder}
+            style={[styles.input, {color: colors.inputText}]}
+            keyboardType="phone-pad"
+            value={phone}
+            onChangeText={text => setPhone(text.replace(/\D/g, '').slice(0, 10))}
+          />
+        </View>
+        <TermsAgreement agreed={agreed} onChange={setAgreed} onOpen={() => navigation.navigate('Terms')} />
+        <TouchableOpacity disabled accessibilityRole="button" aria-disabled
+          style={[styles.submit, {backgroundColor: colors.buttonDisabled}]}>
+          <Text style={[styles.action, {color: colors.buttonDisabledText}]}>खाता बनाएं</Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="link" onPress={() => navigation.goBack()} style={styles.login}>
+          <Text style={[styles.action, {color: colors.textBlue}]}>पहले से खाता है? लॉगिन करें</Text>
+        </TouchableOpacity>
+      </KeyboardAwareScrollView>
     </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
+  content: {paddingVertical: Spacing.lg},
+  title: {fontSize: FontSizes.title, fontWeight: '800', marginHorizontal: Spacing.lg},
+  notice: {fontSize: FontSizes.caption, marginHorizontal: Spacing.lg, marginTop: 6, marginBottom: 24},
+  field: {
+    flexDirection: 'row', alignItems: 'center', borderRadius: BorderRadius.button,
+    marginHorizontal: Spacing.lg, paddingHorizontal: 12, marginBottom: 18,
   },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: Spacing.lg,
+  input: {flex: 1, fontSize: FontSizes.input, paddingVertical: 16},
+  submit: {
+    minHeight: 48, marginHorizontal: Spacing.lg, borderRadius: BorderRadius.button,
+    alignItems: 'center', justifyContent: 'center',
   },
-  header: {
-    marginTop: Spacing.xxl,
-    marginBottom: Spacing.xl,
-  },
-  form: {
-    gap: Spacing.md,
-  },
-  input: {
-    height: 56,
-    borderRadius: BorderRadius.lg,
-    paddingHorizontal: Spacing.md,
-    borderWidth: 1,
-    ...Typography.body,
-  },
-  button: {
-    height: 56,
-    borderRadius: BorderRadius.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Spacing.sm,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: Spacing.xl,
-  },
+  action: {fontSize: FontSizes.caption, fontWeight: '600'},
+  login: {minHeight: 48, alignSelf: 'center', justifyContent: 'center'},
 });

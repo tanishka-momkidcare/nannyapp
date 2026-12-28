@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
-  Easing,
   Image,
   LayoutChangeEvent,
   Platform,
@@ -23,7 +22,7 @@ import { useTabBarVisibility } from '../../context/TabBarVisibilityContext';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { AppStackParamList } from '../../navigation/types';
 import { FontSizes, Spacing, Layout, BorderRadius, scaleFont, scaleLineHeight, Typography } from '../../constants';
-import { fetchVendorHome } from '../../services/authApi';
+import { ProfilePhoto } from '../../components/ProfilePhoto';
 import type { VendorHomeLocation } from '../../services/authApi';
 import { MKCLogo } from '../../assets/images/MKCLogo';
 import { MKCLogoIconBlue } from '../../assets/images/MKCLogoIconBlue';
@@ -272,7 +271,7 @@ function JobTypeCard({
 
 export function HomeScreen() {
   const { colors, isDark } = useTheme();
-  const { vendorName, vendorMobile, vendorLocation, updateVendorLocation, setHasJobLocation, signIn } = useAuth();
+  const { vendorName, vendorMobile, vendorLocation, updateVendorLocation, loadVendorHome } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const { handleScroll, show } = useTabBarVisibility();
   const insets = useSafeAreaInsets();
@@ -316,7 +315,6 @@ export function HomeScreen() {
   const [homeVendorName, setHomeVendorName] = useState<string | null>(null);
   const [vendorCategory, setVendorCategory] = useState<string | null>(null);
   const [primaryLocation, setPrimaryLocation] = useState<VendorHomeLocation | null>(null);
-  const [secondaryLocations, setSecondaryLocations] = useState<VendorHomeLocation[]>([]);
   const [jobSheetVisible, setJobSheetVisible] = useState(false);
   const [jobSheetHours, setJobSheetHours] = useState<'24-hours' | '10-hours'>('24-hours');
   const [jobSheetCategory, setJobSheetCategory] = useState<JobCategoryInfo | undefined>(undefined);
@@ -332,40 +330,44 @@ export function HomeScreen() {
     setJobSheetVisible(true);
   }
 
-  useEffect(() => {
-    const unsubscribeBlur = navigation.addListener('blur', () => setSlidesPaused(true));
-    const unsubscribe = navigation.addListener('focus', () => {
-      setSlidesPaused(false);
-      show();
-      setExpandedFaq(0);
-      void loadHomeData();
-    });
-    return () => {
-      unsubscribeBlur();
-      unsubscribe();
-    };
-  }, [navigation, show]);
-
-  async function loadHomeData() {
+  const loadHomeData = useCallback(async () => {
     try {
-      const home = await fetchVendorHome();
-      // const fullName = [home.vendor.firstName, home.vendor.lastName].filter(Boolean).join(' ');
+      const home = await loadVendorHome();
       setHomeVendorName(home.vendor.firstName || null);
       if (__DEV__ && home.vendor.category !== null && typeof home.vendor.category !== 'string') {
         console.warn('[HomeScreen] vendor.category is missing from the home response');
       }
       setVendorCategory(home.vendor.category);
       setPrimaryLocation(home.primaryLocation);
-      setSecondaryLocations(home.secondaryLocations);
-      // Keep local auth context in sync
-      if (home.primaryLocation) {
+      if (home.primaryLocation && home.primaryLocation.address !== vendorLocation) {
         await updateVendorLocation(home.primaryLocation.address);
-        await setHasJobLocation(true);
       }
     } catch (err: any) {
       if (__DEV__) console.warn('[HomeScreen] fetchVendorHome error:', err?.message);
     }
-  }
+  }, [loadVendorHome, updateVendorLocation, vendorLocation]);
+
+  const focused = useRef(false);
+  useEffect(() => {
+    const unsubscribeBlur = navigation.addListener('blur', () => {
+      focused.current = false;
+      setSlidesPaused(true);
+    });
+    const onFocus = () => {
+      if (focused.current) return;
+      focused.current = true;
+      setSlidesPaused(false);
+      show();
+      setExpandedFaq(0);
+      void loadHomeData();
+    };
+    const unsubscribe = navigation.addListener('focus', onFocus);
+    if (navigation.isFocused()) onFocus();
+    return () => {
+      unsubscribeBlur();
+      unsubscribe();
+    };
+  }, [navigation, show, loadHomeData]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -408,13 +410,15 @@ export function HomeScreen() {
           <View style={styles.userCardTop}>
             <View style={[styles.avatar, isDark && { backgroundColor: colors.avatarBackground }]}>
               <View style={[styles.avatarCircle, { backgroundColor: colors.avatarOverlay }]}>
-                {avatarInitial ? (
-                  <Text style={[styles.avatarText, { color: isDark ? colors.text : mutedText }]}>
-                    {avatarInitial}
-                  </Text>
-                ) : (
-                  <ProfileIcon width={Spacing.lg} height={Spacing.lg} fill={mutedText} />
-                )}
+                <ProfilePhoto>
+                  {avatarInitial ? (
+                    <Text style={[styles.avatarText, { color: isDark ? colors.text : mutedText }]}>
+                      {avatarInitial}
+                    </Text>
+                  ) : (
+                    <ProfileIcon width={Spacing.lg} height={Spacing.lg} fill={mutedText} />
+                  )}
+                </ProfilePhoto>
               </View>
               <View style={[styles.statusDot, { borderColor: colors.background }, isDark && { backgroundColor: colors.success }]} />
             </View>

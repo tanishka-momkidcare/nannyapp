@@ -42,18 +42,20 @@ const RadarGraphic = React.memo(function RadarGraphic({size}: {size: number}) {
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.loop(
+    const loop = Animated.loop(
       Animated.timing(pulse, {
         toValue: 1,
         duration: 2200,
         easing: Easing.out(Easing.ease),
         useNativeDriver: true,
       }),
-    ).start();
+    );
+    loop.start();
+    return () => loop.stop();
   }, [pulse]);
 
   const bg = isDark ? colors.surface : colors.onboardingBackground;
-  const road = isDark ? colors.decorativeLine : colors.decorativeLine;
+  const road = colors.decorativeLine;
 
   return (
     <View style={{width: size, height: size, alignItems: 'center', justifyContent: 'center'}}>
@@ -146,7 +148,7 @@ export function LocationPermissionScreen() {
   /* Auto re-check when returning from Settings */
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
-      if (appStateRef.current.match(/inactive|background/) && next === 'active') {
+      if (appStateRef.current !== 'active' && next === 'active') {
         verifyPermissions();
       }
       appStateRef.current = next;
@@ -172,15 +174,18 @@ export function LocationPermissionScreen() {
 
     try {
       /* ── Step 1: Request fine location ── */
-      const fineResult = await PermissionsAndroid.request(
-        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-        {
-          title: 'लोकेशन की अनुमति',
-          message: 'आपके आस-पास उपलब्ध जॉब्स दिखाने के लिए लोकेशन आवश्यक है।',
-          buttonPositive: 'अनुमति दें',
-          buttonNegative: 'रद्द करें',
-        },
-      );
+      // Android 12+ ignores a fine-only request without coarse location.
+      const fine = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
+      const fineResult = apiLevel >= 31
+        ? (await PermissionsAndroid.requestMultiple([
+            fine, PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+          ]))[fine]
+        : await PermissionsAndroid.request(fine, {
+            title: 'लोकेशन की अनुमति',
+            message: 'लॉग इन रहने पर आपकी लोकेशन शिफ्ट के बाहर और बैकग्राउंड में भी Momkidcare को भेजी जाती है।',
+            buttonPositive: 'अनुमति दें',
+            buttonNegative: 'रद्द करें',
+          });
 
       if (fineResult !== PermissionsAndroid.RESULTS.GRANTED) {
         setLoading(false);
@@ -191,6 +196,11 @@ export function LocationPermissionScreen() {
       }
 
       /* ── Step 2: Background / "Always" permission ── */
+      if (apiLevel < 29) {
+        await setHasLocationPermission(true);
+        setLoading(false);
+        return;
+      }
       if (apiLevel === 29) {
         // Android 10: can request background in same flow
         const bgResult = await PermissionsAndroid.request(
@@ -217,6 +227,7 @@ export function LocationPermissionScreen() {
         setPermState('fineOnly');
       }
     } catch {
+      console.warn('[Location] Permission request failed');
       setLoading(false);
     }
   }, [permState, setHasLocationPermission]);
@@ -230,13 +241,13 @@ export function LocationPermissionScreen() {
   switch (permState) {
     case 'initial':
       heading = 'अपने आस-पास के काम देखने\nके लिए लोकेशन Allow करें';
-      subtitle = 'नज़दीकी जॉब्स दिखाने के लिए आपकी लोकेशन जरूरी है';
+      subtitle = 'नज़दीकी जॉब्स और शिफ्ट के लिए Momkidcare आपकी लोकेशन लेता है। लॉग इन रहने पर यह शिफ्ट के बाहर और ऐप बंद होने पर भी भेजी जाती है।';
       buttonLabel = 'Allow करें';
       buttonIcon = 'location-outline';
       break;
     case 'fineOnly':
       heading = '"हमेशा अनुमति दें" चालू करें';
-      subtitle = '';
+      subtitle = 'लॉग इन रहने पर शिफ्ट के बाहर और ऐप बंद होने पर भी आपकी लोकेशन Momkidcare को भेजी जाती है।';
       buttonLabel = 'सेटिंग्स खोलें';
       buttonIcon = 'settings-outline';
       break;

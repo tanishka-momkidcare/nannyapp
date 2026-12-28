@@ -29,6 +29,7 @@ import { useTheme } from '../../context';
 import { FontSizes, BorderRadius, Spacing } from '../../constants';
 import { GreyLockIcon } from '../../assets/images/GreyLockIcon';
 import { sendOtp } from '../../services/authApi';
+import { TermsAgreement } from './TermsAgreement';
 
 const { width } = Dimensions.get('window');
 
@@ -93,7 +94,7 @@ export function SignInScreen({ navigation }: Props) {
           />
         </View>
         <Text style={[styles.title, { color: colors.text }]}>
-          लॉगिन करें या नया खाता बनाएं
+          लॉगिन करें
         </Text>
         <Text style={[styles.subtitle, { color: colors.textMuted }]}>
           अपना मोबाइल नंबर दर्ज करके शुरू करें
@@ -134,33 +135,7 @@ export function SignInScreen({ navigation }: Props) {
           आपके मोबाइल नंबर की पुष्टि के लिए हम{'\n'}SMS के माध्यम से OTP भेजेंगे
         </Text>
 
-        {/* ── Terms checkbox ── */}
-        <View style={styles.checkboxRow}>
-          <TouchableOpacity
-            onPress={() => setAgreed(v => !v)}
-            activeOpacity={0.7}
-            style={[
-              styles.checkbox,
-              { borderColor: colors.checkboxBorder },
-              agreed && {
-                backgroundColor: colors.checkboxChecked,
-                borderColor: colors.checkboxChecked,
-              },
-            ]}
-          >
-            {agreed && (
-              <Text style={[styles.checkmark, { color: colors.textInverse }]}>
-                ✓
-              </Text>
-            )}
-          </TouchableOpacity>
-          <Text style={[styles.termsText, { color: colors.textSecondary }]}>
-            I agree to{' '}
-            <Text style={[styles.termsLink, { color: colors.textBlue }]}>
-              Terms &amp; Conditions.
-            </Text>
-          </Text>
-        </View>
+        <TermsAgreement agreed={agreed} onChange={setAgreed} onOpen={() => navigation.navigate('Terms')} />
 
         <View style={styles.flex} />
 
@@ -173,6 +148,15 @@ export function SignInScreen({ navigation }: Props) {
           style={styles.button}
           onPress={handleSendOTP}
         />
+        <TouchableOpacity
+          accessibilityRole="link"
+          disabled={sending}
+          style={styles.signUp}
+          onPress={() => navigation.navigate('SignUp')}>
+          <Text style={[styles.signUpText, {color: colors.textBlue}]}>
+            नया खाता बनाएं (Sign Up)
+          </Text>
+        </TouchableOpacity>
       </KeyboardAwareScrollView>
 
       {/* ── Bottom-right decorative icon ── */}
@@ -270,30 +254,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
 
-  /* ── Checkbox ── */
-  checkboxRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 28,
-    paddingHorizontal: Spacing.lg,
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: BorderRadius.xs,
-    borderWidth: 1.5,
-    marginRight: 10,
+  signUp: {
+    alignSelf: 'center',
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkmark: {
+  signUpText: {
     fontSize: FontSizes.caption,
-    fontWeight: '700',
-  },
-  termsText: {
-    fontSize: FontSizes.caption,
-  },
-  termsLink: {
     fontWeight: '600',
   },
 

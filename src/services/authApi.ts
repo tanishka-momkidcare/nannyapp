@@ -29,9 +29,9 @@ export interface VendorHomeData {
     email?: string;
     // CRM Category, e.g. "Qualified"; null until one is set.
     category: string | null;
+    profileImage: string | null;
     // For the ID card. Not sent by the server yet.
     vendorCode?: string | null;
-    photoUrl?: string | null;
     services?: string[];
     age?: number | null;
     serviceStartDate?: string | null;
@@ -73,13 +73,6 @@ interface VerifyOtpResponse {
   };
 }
 
-export interface LoginLocation {
-  latitude: number;
-  longitude: number;
-  area?: string;
-  accuracy?: number;
-}
-
 async function request<T>(path: string, body: Record<string, unknown>): Promise<ApiResponse<T>> {
   try {
     const { data } = await Axios.post<ApiResponse<T>>(`${config.API_HOST}${path}`, body);
@@ -104,18 +97,12 @@ export async function sendOtp(mobile: string): Promise<void> {
   await request('/api/v1/vendor/auth/send-otp', { mobile });
 }
 
-/** Verify OTP and get auth token + vendor info. Optionally sends login location. */
+/** Verify OTP and get auth token + vendor info. */
 export async function verifyOtp(
   mobile: string,
   otp: string,
-  location?: LoginLocation,
 ): Promise<VerifyOtpResponse> {
-  const body: Record<string, unknown> = { mobile, otp };
-  if (location) {
-    body.location = location;
-  }
-
-  const res = await request<VerifyOtpResponse>('/api/v1/vendor/auth/verify-otp', body);
+  const res = await request<VerifyOtpResponse>('/api/v1/vendor/auth/verify-otp', {mobile, otp});
 
   if (!res.data) {
     throw new Error('Invalid server response');
@@ -146,14 +133,5 @@ export async function logoutVendor(refreshToken: string): Promise<void> {
     await Axios.post(`${config.API_HOST}/api/v1/vendor/auth/logout`, {refreshToken});
   } catch {
     // Best-effort — always clear local state even if request fails
-  }
-}
-
-/** Invalidate all refresh tokens for this vendor (all devices). Requires valid access token. */
-export async function logoutAllVendor(): Promise<void> {
-  try {
-    await Axios.post(`${config.API_HOST}/api/v1/vendor/auth/logout-all`);
-  } catch {
-    // Best-effort
   }
 }

@@ -1,4 +1,4 @@
-# MomKidCare Location Tracking System — Complete Deep-Dive
+# Momkidcare Location Tracking System — Complete Deep-Dive
 
 > Production-grade architecture documentation.
 > Reconstructed from source-code analysis across React Native (TS) and iOS (Swift) layers.
@@ -25,7 +25,7 @@
 
 ## 1. System Overview
 
-The MomKidCare location system tracks nannies during their work shifts with three hard constraints:
+The Momkidcare location system tracks nannies during their work shifts with three hard constraints:
 
 | Constraint | Why |
 |---|---|
@@ -69,9 +69,9 @@ The system spans three codebases in this repo (backend API is external):
 ║  │                                                                      │     ║
 ║  │   LocationBatchManager ← buffers + flushes points                   │     ║
 ║  │     ├── addPoint() → filter accuracy >50m, displacement <100m       │     ║
-║  │     ├── flush() → uploadLocationBatch() every 20 min                │     ║
-║  │     ├── saveBatchToDisk() → AsyncStorage on failure                 │     ║
-║  │     └── retrySavedBatches() → exponential backoff                   │     ║
+║  │     ├── flush() → uploadLocationBatch() on native handoff or event │     ║
+║  │     ├── enqueue() → per-vendor AsyncStorage on failure              │     ║
+║  │     └── retry on initialization or next upload                      │     ║
 ║  │                                                                      │     ║
 ║  │   FraudDetection (client-side, synchronous)                         │     ║
 ║  │     ├── Teleportation: speed > 42 m/s (150 km/h), gap > 3s         │     ║
@@ -79,15 +79,15 @@ The system spans three codebases in this repo (backend API is external):
 ║  │     └── checkMockLocation() → async native call on GPS bursts       │     ║
 ║  └──────────────────────────────────────────────────────────────────────┘     ║
 ║  ┌──────────────────────────────────────────────────────────────────────┐     ║
-║  │ Layer 2: Android Foreground Service (survives app kill)             │     ║
+║  │ Layer 2: Android foreground service (can outlive the task)          │     ║
 ║  │   saveTrackingConfig(nannyId, apiBase, token) → SharedPreferences   │     ║
-║  │   ForegroundService reads config and uploads independently          │     ║
+║  │   One fused subscription → foreground JS or native HTTP            │     ║
 ║  └──────────────────────────────────────────────────────────────────────┘     ║
 ║  ┌──────────────────────────────────────────────────────────────────────┐     ║
-║  │ Layer 3: JS Fallback (always runs, even without native module)      │     ║
-║  │   Geolocation.getCurrentPosition() every 60s (dev) / 20 min (prod) │     ║
+║  │ Layer 3: JS foreground fallback if service unavailable or silent   │     ║
+║  │   getCurrentPosition() every 2 min; stationary reports at 10 min   │     ║
 ║  │   → uploadLocationBatch() via locationApi                           │     ║
-║  │   AppState listener → fire-and-forget snapshot on background        │     ║
+║  │   AppState listener → flush buffered points on background           │     ║
 ║  └──────────────────────────────────────────────────────────────────────┘     ║
 ╚══════════════════════════════════════════════════════════════╤═══════════════╝
                                                                │
@@ -108,13 +108,12 @@ The system spans three codebases in this repo (backend API is external):
 ║   → re-register on device boot  ║                            ║│
 ╚═════════════════════════════════╩══════════════════════════╤═╝│
                                                              │  │
-                          HTTP POST (batch every 15–30 min)  │  │
+                          HTTP POST (2/10 min or event)      │  │
                                                              ▼  ▼
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║                    BACKEND API (external — separate repo)                    ║
 ║                                                                              ║
 ║  POST /api/v1/location/batch   ← batch upload                               ║
-║  GET  /api/v1/location/config  ← tracking config                            ║
 ║  GET  /api/v1/shifts/active    ← current shift                              ║
 ║  POST /api/v1/fraud/alert      ← client-detected fraud report               ║
 ║                                                                              ║
@@ -206,7 +205,7 @@ This means: a nanny who is STILL but flagged as SUSPICIOUS stays in SUSPICIOUS m
            │ score: 0–100     │    Overrides ALL other states
            └──────────────────┘
                      │
-                     │ clearSuspicious()
+                     │ endShift()
                      ▼
               (returns to appropriate state)
 ```
@@ -256,7 +255,7 @@ The burst manager is completely deallocated. The primary `locationManager` never
 
 | Mechanism | Battery Impact | What It Does | Managed By |
 |---|---|---|---|
-| **Significant Location Change** | Negligible | Fires when cell tower changes (~500m–2km movement). Always active after `startSignificantLocationChanges()`. | OS kernel (iOS) / Google Play Services (Android) |
+| **Regular Android fixes** | Balanced power | One subscription samples every 2 minutes, including outside shifts. | Foreground service / Google Play Services |
 | **Geofence Monitoring** | Negligible | OS monitors CLCircularRegion boundaries. Fires `didEnterRegion` / `didExitRegion` events. | OS (hardware-level on both platforms) |
 | **Activity Recognition** | Very Low (<0.5%/hr) | Accelerometer + step counter → classifies STILL/WALKING/RUNNING/VEHICLE/BICYCLE. Updates sent to JS via `onActivityChange`. | CMMotionActivityManager (iOS) / ActivityRecognitionClient (Android) |
 | **Shift Burst Timer** | None (JS timer) | `setInterval` fires every 15 min. Only triggers GPS burst if on shift AND not inside geofence. | JS runtime |
@@ -270,47 +269,21 @@ The burst manager is completely deallocated. The primary `locationManager` never
 
 ```
 RULE 1: Never use startUpdatingLocation() for more than 60 seconds.
-RULE 2: If the user is STILL, stop all tracking.
-RULE 3: If the user is inside the geofence, stop GPS.
-RULE 4: Use significant location change as the primary ongoing signal.
-RULE 5: Batch network calls every 15–30 minutes.
+RULE 2: If stationary, report every 10 minutes.
+RULE 3: Inside the geofence, skip periodic shift bursts.
+RULE 4: Use one balanced-power Android subscription.
+RULE 5: Report movement of at least 100 m on the 2-minute sampling cycle.
 RULE 6: Drop readings with accuracy worse than 50m.
-RULE 7: Drop readings within 100m of the last accepted point.
+RULE 7: Allow lifecycle captures and geofence transitions without displacement.
 ```
 
-### 5.2 Battery Impact Per State
-
-| State | GPS | Network | Activity Recog. | Estimated Impact |
-|---|---|---|---|---|
-| `PASSIVE` (off shift) | OFF | 1 req / 20 min (JS fallback) | OFF | **< 0.5% per hour** |
-| `IDLE` (on shift, STILL) | OFF | Batch buffer only | ON | **< 1% per hour** |
-| `GEOFENCE_MONITOR` | OFF | Batch buffer only | ON | **< 1% per hour** |
-| `ACTIVE` (on shift, moving) | Burst (45s) every 15 min | Batch flush every 20 min | ON | **~2–3% per hour** |
-| `BURST` (GPS active) | ON for 30–60s | None during burst | ON | **~0.5% per burst instance** |
-| `SUSPICIOUS` | Elevated burst frequency | Batch + fraud reports | ON | **~4–5% per hour** |
-
-### 5.3 Why Continuous GPS is a Non-Starter
-
-On a budget Android phone (Redmi, Realme, etc.) with a 4000 mAh battery:
-
-| Method | Battery drain | 8-hour shift survival |
-|---|---|---|
-| Continuous GPS (`startUpdatingLocation`) | 10–15% per hour | ❌ Dead by hour 5–6 |
-| This system (event-driven bursts) | 1–3% per hour | ✅ Uses ~8–24% over full shift |
-
-The difference: continuous GPS keeps the GPS radio powered with a constant ~100–200mA draw. This system powers the radio for ~45 seconds every 15 minutes (~3 minutes out of every hour = 5% duty cycle).
-
-### 5.4 Key Filters That Reduce Work
-
-```
-Source: LocationBatchManager.ts lines 64–87 (addPoint)
-```
+### 5.2 Key Filters That Reduce Work
 
 | Filter | What It Drops | Why |
 |---|---|---|
 | `accuracy > 50m` | Indoor readings, cell-tower-only fixes | Low accuracy = useless for geofence verification. Also triggers unnecessary follow-up bursts. |
 | `displacement < 100m` | Stationary jitter | GPS/network readings can bounce ±50m while sitting still. Sending these wastes bandwidth and misleads fraud detection. |
-| `geofenceEvent` bypass | Nothing — geofence events always pass both filters | Arrival/departure timestamps are critical for attendance. Cannot be dropped. |
+| `geofenceEvent` or Android foreground handoff | Bypasses displacement only | Preserve transitions and stationary heartbeats while still checking accuracy. |
 
 ---
 
@@ -392,7 +365,7 @@ The threshold for `SUSPICIOUS` mode is `60` (configurable via `suspiciousThresho
 
 **Escalation math**: A single mock location (+50) alone won't trigger SUSPICIOUS mode. But mock + any other signal crosses 60. A teleportation (+30) followed by another within the same shift crosses 60.
 
-**Reset**: Score resets to 0 on `endShift()` or `clearSuspicious()`.
+**Reset**: Score resets to 0 on `endShift()`.
 
 ### 6.4 Server-Side Detection (External Backend API)
 
@@ -426,7 +399,8 @@ Duplicate alerts of the same type are deduplicated within a 2-hour window per na
 ```
 Step 1: OS EVENT
   iOS:  CLLocationManager → didUpdateLocations (significant change)
-  Android: FusedLocationProvider → onLocationResult (significant change)
+  Android: FusedLocationProvider → service cadence and accuracy filters
+    → native HTTP if no foreground listener; JS can still analyze background events
      ↓
   NativeEventEmitter → emits 'onSignificantLocationChange' with {lat, lng, accuracy, timestamp, provider}
 
@@ -443,17 +417,17 @@ Step 2: JS ENGINE PROCESSES
 Step 3: BATCH MANAGER FILTERS
   LocationBatchManager.addPoint(location, ...)
     a. REJECT if accuracy > 50m
-    b. REJECT if displacement < 100m from last accepted (unless geofence event)
+    b. REJECT if displacement < 100m (unless geofence event or Android service handoff)
     c. Accept → push to in-memory buffer[]
     d. If buffer.length >= 50 → force flush()
 
-Step 4: BATCH FLUSH (every 20 min, or buffer full, or shift ends)
+Step 4: BATCH FLUSH (service handoff, geofence, background, buffer full, shift end or 2-minute tick)
   LocationBatchManager.flush()
     a. Build LocationBatch { nannyId, points[], batchTimestamp, deviceInfo }
     b. Clear buffer
     c. Call onFlush(batch) → uploadLocationBatch(batch, authToken)
-    d. If upload fails → saveBatchToDisk(batch) → AsyncStorage
-    e. If succeeds → retryAttempt = 0
+    d. If upload fails → retain outstanding batches in AsyncStorage
+    e. If acknowledged → remove the uploaded batch from the queue
 
 Step 5: HTTP REQUEST
   POST /api/v1/location/batch
@@ -467,54 +441,16 @@ Step 6: BACKEND API (external) processes the batch
 
 ### 7.2 Failed Upload Recovery
 
-```
-Source: LocationBatchManager.ts lines 155–199 (saveBatchToDisk, retrySavedBatches)
-```
-
-```
-Upload fails
-  → saveBatchToDisk(): append to AsyncStorage array (max 10 batches, FIFO trim)
-  → On next init(), or after retry delay:
-       retrySavedBatches()
-         → Load from AsyncStorage
-         → Try each batch sequentially
-         → On first failure: stop, re-save remaining
-         → Schedule next retry with exponential backoff:
-              delay = min(2^retryAttempt * 1000, 5 min)
-              retryAttempt 0: 1s
-              retryAttempt 1: 2s
-              retryAttempt 2: 4s
-              retryAttempt 3: 8s
-              ...capped at 5 min
-```
+`LocationBatchManager.enqueue()` serializes JS uploads and retains the latest 10
+unacknowledged batches per vendor. Initialization and the next upload retry
+that vendor's queue in order. Native HTTP failures are logged, not queued.
 
 ### 7.3 JS Fallback Flow
 
-```
-Source: LocationTrackingContext.tsx lines 163–198 (captureAndSend)
-```
-
-The JS fallback runs independently of the native engine:
-
-```
-Every 60s (dev) / 20 min (prod):
-  getCurrentPosition(highAccuracy=false, timeout=15s)
-  → buildFallbackBatch(vendorId, position, 'js-fallback')
-  → uploadLocationBatch(batch, token) via locationApi.ts
-```
-
-This guarantees location data reaches the server even when:
-- Native module isn't linked (dev builds)
-- Running in an emulator
-- Native tracking hasn't been initialized
-
-On app backgrounding:
-
-```
-AppState → 'background' | 'inactive'
-  → getCurrentPosition(highAccuracy=false, timeout=5s)
-  → uploadLocationBatch() — fire-and-forget
-```
+The provider checks buffered points every two minutes. It only requests foreground
+snapshots if the service is unavailable or no engine update arrived for 12 minutes.
+Backgrounding flushes pending points. See [the current policy](./LOCATION_TRACKING.md#current-tracking-policy)
+for platform limitations and shift expiry.
 
 ---
 
@@ -525,9 +461,9 @@ AppState → 'background' | 'inactive'
 | Aspect | iOS | Android |
 |---|---|---|
 | API | `CLLocationManager.startMonitoringSignificantLocationChanges()` | `FusedLocationProvider` with `PRIORITY_BALANCED_POWER_ACCURACY` |
-| Trigger | Cell tower change (~500m) | Cell tower change or Wi-Fi transition |
-| Background | Works in background (plist background modes) | Requires ForegroundService with persistent notification |
-| App killed | iOS relaunches app briefly to deliver the event | ForegroundService keeps process alive; BootReceiver + WorkManager re-registers after device restart |
+| Trigger | Cell tower change (~500m) if linked | 2-minute samples plus startup, resume, stop and task removal |
+| Background | Native sources not linked in current target | Requires foreground service with persistent notification |
+| App killed | Not available in current target | Removing the task need not stop the service. Force-stop can block recovery. |
 | Battery | Hardware-level, negligible | Near-negligible with Play Services |
 
 ### 8.2 Geofencing
@@ -563,34 +499,28 @@ AppState → 'background' | 'inactive'
 
 ### 8.5 Foreground Service (Android Only)
 
-```
-Source: LocationTrackingEngine.ts lines 128–134 (startForegroundService)
-        LocationTrackingContext.tsx lines 115–125 (saveTrackingConfig)
-```
-
-On Android, `startShift()` launches a foreground service with a persistent notification:
-- Title: "Momkidcare"
-- Body: "शिफ्ट ट्रैकिंग चालू है" (Hindi: "Shift tracking is active")
-
-`saveTrackingConfig(nannyId, apiBase, token)` persists the config to SharedPreferences so the service can upload location data independently even if the React Native JS bridge is killed.
-
-On `endShift()`, `stopForegroundService()` is called, and `clearTrackingConfig()` removes the persisted data.
+After login and permission approval the provider starts the notification service
+and synchronizes the access token on refresh. The service uploads regular fixes
+only when React is not resumed. Shift expiry clears the fence, while logout or
+permission loss stops the service and clears its configuration.
 
 ### 8.6 Boot Recovery (Android Only)
 
-Android uses `BootReceiver` + `WorkManager` to re-register significant location change monitoring after device restart. iOS handles this automatically via background modes declared in `Info.plist`.
+Android's boot receiver and periodic keepalive can restart the configured service if permission is still granted. The current iOS target does not link the native tracking module.
 
 ---
 
 ## 9. Edge Cases & Failure Scenarios
 
+See [all tracking conditions](./LOCATION_FETCH.md) for the current behavior by app state and the device verification checklist.
+
 ### 9.1 App Killed by OS or User
 
 | Platform | What Happens | Recovery |
 |---|---|---|
-| iOS | Significant location change events relaunch the app in background. Geofences remain registered. | App restarts in background, `init()` is called, tracking resumes. Buffered data was flushed or saved to AsyncStorage. |
-| Android | ForegroundService prevents kill during active shift (persistent notification). If force-killed: BootReceiver + WorkManager re-registers. | Service restarts automatically. Persisted config in SharedPreferences ensures upload continues. |
-| Both | JS fallback fires one last location on AppState → background/inactive. | `uploadLocationBatch` is called fire-and-forget. May or may not succeed. |
+| iOS | The current target does not include the native tracking bridge. | Reopen the app for foreground snapshots. |
+| Android | A swipe or Close all removes the task but does not explicitly stop the service. | The service must survive or restart. Force stop requires reopening the app. |
+| Both | On backgrounding, JS attempts to flush buffered points. | Suspension may interrupt delivery. |
 
 ### 9.2 Permissions Denied
 
@@ -600,20 +530,18 @@ Source: permissions.ts, checkShiftReadiness()
 
 | Permission | Impact if Denied | Handling |
 |---|---|---|
-| `ACCESS_FINE_LOCATION` | Cannot start shift at all | `startShift()` throws `Error('Missing permissions: fineLocation')` |
-| `ACCESS_BACKGROUND_LOCATION` | Cannot run geofencing in background | `startShift()` throws error. On Android < API 29: not needed (implied). |
+| `ACCESS_FINE_LOCATION` | Approximate access alone does not enable tracking | Grant precise access before starting regular or shift tracking. |
+| `ACCESS_BACKGROUND_LOCATION` | Required for signed-in Android tracking from API 29 onward | Grant “Allow all the time”. On earlier versions fine location implies background access. |
 | `ACTIVITY_RECOGNITION` | Cannot detect STILL/MOVING | If this is the ONLY missing permission, `startShift()` requests it inline. If denied, shift starts WITHOUT activity recognition — the engine will use the burst timer as fallback. |
-| iOS "When In Use" only | Background tracking won't work | Native module throws at `startMonitoringSignificantLocationChanges()`. JS fallback still sends location when app is in foreground. |
+| iOS "When In Use" only | No background tracking in this build | JS can request foreground snapshots. |
 
 ### 9.3 Battery Saver / OEM Restrictions
 
 | Issue | Impact | Mitigation |
 |---|---|---|
-| **Doze mode (Android 6+)** | Network calls deferred, timers paused | Batch flush timer pauses but resumes on maintenance window. ForegroundService is exempt from Doze. |
-| **App Standby Buckets (Android 9+)** | Background execution limited | ForegroundService keeps app in "active" bucket during shift |
-| **OEM aggressive kill (Xiaomi, Vivo, Oppo, Samsung)** | Custom task killers stop background services | ForegroundService + persistent notification + AutoStart permission on affected OEMs |
-| **Low Power Mode (iOS)** | Background fetch suspended, significant change latency increases | Significant change still works (hardware-level). GPS burst may be delayed. |
-| **Background App Refresh OFF (iOS)** | Periodic background execution stops | Significant change and geofencing continue (they are system services, not background fetch). |
+| **Android power restrictions** | Networking, timers and recovery work may be delayed | Check background battery settings and verify actual server acknowledgements. |
+| **Manufacturer task managers** | Close all may also terminate the service | Verify service survival on the target phone. Scheduled recovery is not guaranteed. |
+| **iOS power or background restrictions** | No native background tracking in this build | Use the app in the foreground. |
 
 ### 9.4 GPS Inaccuracies Indoors
 
@@ -626,21 +554,8 @@ Source: permissions.ts, checkShiftReadiness()
 
 ### 9.5 Network Failures During Batch Upload
 
-```
-Source: LocationBatchManager.ts lines 109–116 (flush), 131–145 (saveBatchToDisk)
-```
-
-```
-Upload attempt → fetch() fails or returns !res.ok
-  → catch returns false
-  → saveBatchToDisk(batch) → AsyncStorage
-  → Max 10 batches stored (FIFO trim on overflow)
-  → On next app launch or after backoff delay → retrySavedBatches()
-  → Exponential backoff: 1s, 2s, 4s, 8s... up to 5 min max
-  → Sequential retry: stops on first failure, re-saves remaining
-```
-
-Worst case: 10 batches × 50 points = 500 points. At 20-min intervals, this covers ~3.5 hours of offline operation.
+JS retains up to 10 unacknowledged batches per vendor and retries them on the
+next upload or initialization. Native background failures are logged, not queued.
 
 ### 9.6 Clock Skew / Time Manipulation
 
@@ -648,7 +563,7 @@ The teleportation check uses `currentLocation.timestamp - previousLocation.times
 
 ### 9.7 Multiple Simultaneous Shifts
 
-The engine only supports one active shift via `this.currentShift`. If `startShift()` is called while a shift is active, the old geofence is not removed first (the new one overwrites `this.currentShift` but the old geofence remains registered). This could leak monitoring regions.
+The engine ends the previous active shift before registering its replacement.
 
 ---
 
@@ -663,7 +578,7 @@ The engine only supports one active shift via `this.currentShift`. If `startShif
 | `LocationTrackingEngine.ts` | Singleton state machine. Subscribes to native events. Manages GPS bursts, silence timer, shift lifecycle. Integrates FraudDetection. | `types`, `geoUtils`, `BatchManager`, `FraudDetection`, `permissions` | Context, index.ts |
 | `LocationBatchManager.ts` | Singleton buffer. Filters/deduplicates points. Periodic flush. AsyncStorage persistence. Exponential retry. | `types`, `geoUtils` | Engine, Context |
 | `FraudDetection.ts` | Synchronous fraud heuristics: teleportation, geofence violation, mock location check. Module-level `geofenceExitTimestamp`. | `types`, `geoUtils`, NativeModules | Engine |
-| `locationApi.ts` | HTTP client: `uploadLocationBatch`, `fetchActiveShift`, `reportFraudAlert`, `fetchTrackingConfig` | `types`, `react-native-config` | Context, BatchManager (via callback) |
+| `locationApi.ts` | HTTP client: `uploadLocationBatch`, `fetchActiveShift`, `reportFraudAlert` | `types`, Axios | Context, BatchManager (via callback) |
 | `permissions.ts` | Android/iOS permission checks and requests. `checkShiftReadiness()` returns which permissions are missing. | React Native `PermissionsAndroid` | Engine |
 | `index.ts` | Barrel exports — all public API surface | All | Context, hooks, screens |
 
@@ -672,7 +587,6 @@ The engine only supports one active shift via `this.currentShift`. If `startShif
 | File | Responsibility |
 |---|---|
 | `src/context/LocationTrackingContext.tsx` | React Provider. Initializes engine with batch upload + fraud alert callbacks. Runs JS fallback. Sends background snapshot. Subscribes to state changes. |
-| `src/hooks/useLocationTracking.ts` | Re-exports `useLocationTrackingContext` for backward compatibility |
 
 ### Native — iOS
 
@@ -692,22 +606,20 @@ The engine only supports one active shift via `this.currentShift`. If `startShif
 | # | Risk | Severity | File | Details |
 |---|---|---|---|---|
 | R1 | **Foreground service config stored in SharedPreferences with auth token** | MEDIUM | `LocationTrackingContext.tsx` | `saveTrackingConfig(vendorId, apiBase, token)` stores the bearer token in SharedPreferences. On rooted devices this is readable. Should use EncryptedSharedPreferences or Android Keystore. |
-| R2 | **Multiple shift race condition** | LOW | `LocationTrackingEngine.ts` | Calling `startShift()` twice without `endShift()` leaks the first geofence region and overwrites `this.currentShift` without cleanup. |
 | R3 | **CMMotionActivityManager instance not stored** | LOW | `NannyLocationModule.swift` | `startActivityRecognition` creates a local `activityManager` that's deallocated when it goes out of scope. The activity updates closure captures `[weak self]` but the manager itself may be garbage collected. |
-| R4 | **Module-level mutable state in FraudDetection** | LOW | `FraudDetection.ts` | `geofenceExitTimestamp` is module-scoped mutable state. In a hot-reload scenario (dev), this state persists across re-renders but may be stale. The `resetFraudState()` function exists but isn't called on shift start. |
 
 ### 11.2 Redundancies Identified and Resolved
 
 | # | What | Status |
 |---|---|---|
-| 1 | `useLocationTracking` hook duplicated `LocationTrackingContext` (both initialized the engine independently) | ✅ Resolved — hook is now a thin re-export |
+| 1 | Duplicate tracking hook | ✅ Removed; callers use `useLocationTrackingContext` |
 | 2 | JS fallback used raw `fetch()` to the batch endpoint while `locationApi.ts` had `uploadLocationBatch()` | ✅ Resolved — now uses `uploadLocationBatch()` |
 
 ### 11.3 Performance Optimizations Applied
 
 | # | Before | After | Impact |
 |---|---|---|---|
-| 1 | Batch retry: immediate retry of all failed batches | Exponential backoff (1s, 2s, 4s... 5min cap) | Prevents thundering herd on server recovery |
+| 1 | Overlapping JS and service requests | One Android subscription and one upload path per fix | Avoid duplicate requests |
 
 ---
 
@@ -757,9 +669,10 @@ Source: types.ts, DEFAULT_TRACKING_CONFIG
 | `geofenceRadius` | 150 | 150 | meters | Default radius around client home |
 | `nearClientRadius` | 500 | 500 | meters | Distance at which GPS burst triggers |
 | `gpsBurstDuration` | 45,000 | 45,000 | ms | How long GPS stays on per burst |
-| `batchInterval` | 1,200,000 (20 min) | 60,000 (1 min) | ms | How often batched points are uploaded |
+| `batchInterval` | 120,000 | 120,000 | ms | Buffer flush and fallback sampling interval |
+| `stationaryInterval` | 600,000 | 600,000 | ms | Stationary heartbeat target |
 | `shiftCheckInterval` | 900,000 (15 min) | 120,000 (2 min) | ms | Periodic GPS burst timer during shift |
-| `maxSilenceBeforeAlert` | 2,700,000 (45 min) | 300,000 (5 min) | ms | No-update duration before suspicious flag |
+| `maxSilenceBeforeAlert` | 2,700,000 (45 min) | 900,000 (15 min) | ms | No-update duration before suspicious flag |
 | `minAccuracyThreshold` | 50 | 50 | meters | Readings worse than this are dropped |
 | `gpsBurstMaxPoints` | 3 | 3 | count | Max GPS readings per burst |
 | `suspiciousThreshold` | 60 | 60 | score (0–100) | Score above which tracking escalates |
@@ -769,7 +682,6 @@ Source: types.ts, DEFAULT_TRACKING_CONFIG
 | Method | Path | Auth | Purpose | Rate |
 |---|---|---|---|---|
 | `POST` | `/api/v1/location/batch` | Bearer token | Upload location points | Max 100 points/batch |
-| `GET` | `/api/v1/location/config` | Bearer token | Get tracking config | On init |
 | `GET` | `/api/v1/shifts/active` | Bearer token | Get current shift | On init |
 | `POST` | `/api/v1/fraud/alert` | Bearer token | Report client-detected fraud | On fraud signal |
 | `GET` | `/api/v1/fraud/alerts` | Bearer token | List alerts (admin) | Paginated |

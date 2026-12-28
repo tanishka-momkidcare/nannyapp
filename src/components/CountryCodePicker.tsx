@@ -248,17 +248,13 @@ export function CountryCodePicker({selected, onSelect}: Props) {
   const [search, setSearch] = useState('');
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
 
-  const filtered = useMemo(
-    () =>
-      COUNTRIES.filter(
-        c =>
-          c.name.toLowerCase().includes(search.toLowerCase()) ||
-          c.dialCode.includes(search),
-      ),
-    [search],
-  );
+  const filtered = useMemo(() => {
+    if (!search) return COUNTRIES;
+    const query = search.toLowerCase();
+    return COUNTRIES.filter(c => c.name.toLowerCase().includes(query) || c.dialCode.includes(query));
+  }, [search]);
 
-  function close() {
+  const close = useCallback(() => {
     Animated.timing(slideAnim, {
       toValue: SCREEN_HEIGHT,
       duration: 250,
@@ -268,12 +264,12 @@ export function CountryCodePicker({selected, onSelect}: Props) {
       setSearch('');
       slideAnim.setValue(SCREEN_HEIGHT);
     });
-  }
+  }, [slideAnim]);
 
   const handleSelect = useCallback((country: Country) => {
     onSelect(country);
     close();
-  }, [onSelect]);
+  }, [onSelect, close]);
 
   const renderItem = useCallback(
     ({item}: {item: Country}) => (

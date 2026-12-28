@@ -10,23 +10,24 @@
  *  - Fraud signals auto-escalate tracking mode + report to backend
  */
 
-import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
+import { AppState, NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import type {
   TrackingState,
   TrackingMode,
   TrackingConfig,
   LocationPoint,
-  ActivityType,
   GeofenceRegion,
   GeofenceTransition,
   ActivityUpdate,
   ShiftAssignment,
   NativeLocationModule,
+  LocationBatch,
+  FraudAlert,
 } from './types';
 import { DEFAULT_TRACKING_CONFIG, LOCATION_EVENTS } from './types';
 import { distanceBetween, isInsideRadius } from './geoUtils';
 import { locationBatchManager } from './LocationBatchManager';
-import { checkForFraudSignals, checkMockLocation } from './FraudDetection';
+import { checkForFraudSignals, checkMockLocation, resetFraudState } from './FraudDetection';
 import { checkShiftReadiness, requestActivityRecognitionPermission } from './permissions';
 
 // Native module bridge
@@ -38,12 +39,7 @@ const eventEmitter = NativeModules.NannyLocationModule
   : null;
 
 type StateChangeListener = (state: TrackingState) => void;
-type FraudAlertCallback = (alert: {
-  type: string;
-  severity: string;
-  details: string;
-  location?: LocationPoint;
-}) => void;
+type FraudAlertCallback = (alert: Pick<FraudAlert, 'type' | 'severity' | 'details' | 'location'>) => void;
 
 class LocationTrackingEngine {
   private state: TrackingState = {
@@ -60,6 +56,9 @@ class LocationTrackingEngine {
 
   private config: TrackingConfig = DEFAULT_TRACKING_CONFIG;
   private currentShift: ShiftAssignment | null = null;
+  private restoringShift = false;
+  private initialFix: LocationPoint | null = null;
+  private shiftGeneration = 0;
   private shiftBurstTimer: ReturnType<typeof setTimeout> | null = null;
   private listeners: Set<StateChangeListener> = new Set();
   private eventSubscriptions: Array<{ remove: () => void }> = [];
@@ -71,17 +70,27 @@ class LocationTrackingEngine {
   /** Initialize the tracking engine. Call once on app start. */
   async init(
     nannyId: string,
-    uploadFn: (batch: any) => Promise<boolean>,
+    uploadFn: (batch: LocationBatch) => Promise<boolean>,
     fraudAlertFn?: FraudAlertCallback,
   ) {
     this.onFraudAlert = fraudAlertFn ?? null;
+    this.restoringShift = true;
     locationBatchManager.init(nannyId, uploadFn);
     this.subscribeToNativeEvents();
     await this.startPassiveTracking();
   }
 
+  finishShiftRestore() {
+    this.restoringShift = false;
+    const fix = this.initialFix;
+    this.initialFix = null;
+    if (fix) this.onSignificantLocationChange(fix);
+  }
+
   /** Begin a shift — sets up geofences and activates tracking. */
   async startShift(shift: ShiftAssignment) {
+    if (this.currentShift) await this.endShift();
+    const generation = ++this.shiftGeneration;
     const { ready, missing } = await checkShiftReadiness();
     let activityPermissionGranted = true;
     if (!ready) {
@@ -98,83 +107,78 @@ class LocationTrackingEngine {
       }
     }
 
-    this.currentShift = shift;
-    this.state.isShiftActive = true;
-
     const geofence: GeofenceRegion = {
       id: `shift_${shift.shiftId}`,
+      endTime: shift.endTime,
       latitude: shift.clientLocation.latitude,
       longitude: shift.clientLocation.longitude,
-      radius: shift.geofenceRadius || this.config.geofenceRadius,
+      radius: shift.geofenceRadius,
       clientId: shift.clientId,
     };
 
+    if (generation !== this.shiftGeneration || shift.endTime <= Date.now()) {
+      throw new Error('Shift is no longer active');
+    }
     await NativeTracking.addGeofence(geofence);
-
-    if (activityPermissionGranted) {
-      await NativeTracking.startActivityRecognition();
+    if (generation !== this.shiftGeneration) {
+      await NativeTracking.removeGeofence(geofence.id);
+      return;
     }
 
+    this.currentShift = shift;
+    this.state.currentGeofence = geofence;
+    this.state.isShiftActive = true;
+    resetFraudState();
     this.startShiftBurstTimer();
     this.resetSilenceTimer();
-
-    // Adapt batch interval for active shift (flush more frequently)
-    locationBatchManager.updateConfig({
-      batchInterval: this.config.batchInterval,
-    });
-
-    if (Platform.OS === 'android' && NativeTracking.startForegroundService) {
-      await NativeTracking.startForegroundService(
-        'Momkidcare',
-        'शिफ्ट ट्रैकिंग चालू है',
-      );
-    }
-
     this.transitionTo('ACTIVE');
+    if (activityPermissionGranted) {
+      await NativeTracking.startActivityRecognition().catch(() => {
+        console.warn('[LocationEngine] Activity recognition unavailable');
+      });
+    }
   }
 
   /** End the current shift — tears down geofences and reduces tracking. */
   async endShift() {
-    // Flush any remaining buffered points before teardown
-    await locationBatchManager.flush();
-
-    if (this.currentShift) {
-      await NativeTracking.removeGeofence(`shift_${this.currentShift.shiftId}`);
+    const shift = this.currentShift;
+    this.resetShiftState();
+    if (shift) {
+      await Promise.all([
+        locationBatchManager.flush(),
+        NativeTracking.removeGeofence(`shift_${shift.shiftId}`),
+        this.stopActivityRecognition(),
+      ]);
     }
+  }
 
+  private stopActivityRecognition() {
+    return NativeTracking.stopActivityRecognition().catch(() => {
+      console.warn('[LocationEngine] Failed to stop activity recognition');
+    });
+  }
+
+  private resetShiftState() {
+    this.shiftGeneration++;
     this.currentShift = null;
     this.state.isShiftActive = false;
     this.state.isInsideGeofence = false;
     this.state.currentGeofence = null;
     this.state.suspiciousScore = 0;
+    this.state.currentActivity = 'UNKNOWN';
+    this.state.gpsBurstEndTime = null;
+    resetFraudState();
 
     this.stopShiftBurstTimer();
     this.clearSilenceTimer();
 
-    await NativeTracking.stopActivityRecognition().catch(() => {});
-
-    if (Platform.OS === 'android' && NativeTracking.stopForegroundService) {
-      await NativeTracking.stopForegroundService();
-    }
-
     this.transitionTo('PASSIVE');
   }
 
-  /** Manually flag suspicious activity (called by backend or local fraud detection). */
-  flagSuspicious(score: number) {
+  private flagSuspicious(score: number) {
     this.state.suspiciousScore = Math.min(100, score);
     if (score >= this.config.suspiciousThreshold) {
       this.transitionTo('SUSPICIOUS');
-    }
-  }
-
-  /** Clear suspicious flag. */
-  clearSuspicious() {
-    this.state.suspiciousScore = 0;
-    if (this.state.isShiftActive) {
-      this.transitionTo(this.state.isInsideGeofence ? 'GEOFENCE_MONITOR' : 'ACTIVE');
-    } else {
-      this.transitionTo('PASSIVE');
     }
   }
 
@@ -189,14 +193,23 @@ class LocationTrackingEngine {
     return () => this.listeners.delete(listener);
   }
 
-  /** Tear down everything. */
+  /** Detach the UI. Android keeps the service and its expiring fence after Close all. */
   async destroy() {
-    await this.endShift();
-    await NativeTracking.stopSignificantLocationChanges();
-    await NativeTracking.removeAllGeofences();
     this.eventSubscriptions.forEach(sub => sub.remove());
     this.eventSubscriptions = [];
-    await locationBatchManager.destroy();
+    this.onFraudAlert = null;
+    this.initialFix = null;
+    this.restoringShift = false;
+    this.state.lastLocation = null;
+    this.state.lastUpdateTime = 0;
+    locationBatchManager.destroy();
+    const hadShift = !!this.currentShift;
+    this.resetShiftState();
+    await Promise.all([
+      NativeTracking.stopSignificantLocationChanges(),
+      hadShift && this.stopActivityRecognition(),
+      Platform.OS !== 'android' && NativeTracking.removeAllGeofences(),
+    ]);
   }
 
   // ─── State Machine ────────────────────────────────────────────────────────
@@ -268,10 +281,20 @@ class LocationTrackingEngine {
   }
 
   private onSignificantLocationChange(location: LocationPoint) {
+    // A cached fix can arrive before the active assignment and its fence.
+    if (this.restoringShift && location.nativeDelivery === 'foreground') {
+      this.initialFix = location;
+      return;
+    }
     const previousLocation = this.state.lastLocation;
     this.state.lastLocation = location;
     this.state.lastUpdateTime = Date.now();
     this.resetSilenceTimer();
+
+    const inside = this.checkInsideGeofence(location);
+    if (location.accuracy <= this.config.minAccuracyThreshold) {
+      this.state.isInsideGeofence = inside;
+    }
 
     // ── Fraud check on every significant location change ──
     this.runFraudChecks(location, previousLocation);
@@ -290,16 +313,22 @@ class LocationTrackingEngine {
       }
     }
 
-    locationBatchManager.addPoint(
-      location,
-      this.state.isInsideGeofence,
-      this.state.currentActivity,
-    );
+    // The Android service uploads ordinary background fixes independently.
+    if (location.nativeDelivery === 'foreground' ||
+        (!location.nativeDelivery && (Platform.OS !== 'android' || AppState.currentState === 'active'))) {
+      locationBatchManager.addPoint(
+        location,
+        inside,
+        this.state.currentActivity,
+      );
+    }
 
     this.evaluateMode();
   }
 
   private onGeofenceTransition(transition: GeofenceTransition) {
+    if (transition.regionId !== this.state.currentGeofence?.id ||
+        !this.currentShift || this.currentShift.endTime <= Date.now()) return;
     this.state.lastLocation = transition.location;
     this.state.lastUpdateTime = Date.now();
     this.resetSilenceTimer();
@@ -319,11 +348,13 @@ class LocationTrackingEngine {
       transition.event,
       this.state.currentActivity,
     );
+    void locationBatchManager.flush();
 
     this.evaluateMode();
   }
 
   private onActivityChange(update: ActivityUpdate) {
+    if (!this.currentShift || this.currentShift.endTime <= Date.now()) return;
     // Only accept high-confidence activity changes
     if (update.confidence < 50) return;
 
@@ -341,6 +372,8 @@ class LocationTrackingEngine {
   // ─── GPS Burst ─────────────────────────────────────────────────────────────
 
   private async triggerGPSBurst() {
+    const shift = this.currentShift;
+    if (!shift || shift.endTime <= Date.now()) return;
     // Prevent overlapping bursts
     if (this.state.gpsBurstEndTime && Date.now() < this.state.gpsBurstEndTime) {
       return;
@@ -353,6 +386,7 @@ class LocationTrackingEngine {
         this.config.gpsBurstDuration,
         this.config.gpsBurstMaxPoints,
       );
+      if (shift !== this.currentShift || shift.endTime <= Date.now()) return;
 
       for (const point of points) {
         const previousLocation = this.state.lastLocation;
@@ -379,26 +413,28 @@ class LocationTrackingEngine {
     } catch (err) {
       if (__DEV__) console.warn('[LocationEngine] GPS burst failed:', err);
     } finally {
-      this.state.gpsBurstEndTime = null;
-      this.evaluateMode();
+      if (shift === this.currentShift) {
+        this.state.gpsBurstEndTime = null;
+        this.evaluateMode();
+      }
     }
   }
 
   /** Reusable geofence check against current shift. */
   private checkInsideGeofence(point: LocationPoint): boolean {
-    if (!this.currentShift) return false;
+    if (!this.currentShift || this.currentShift.endTime <= Date.now()) return false;
     return isInsideRadius(
       point,
       this.currentShift.clientLocation.latitude,
       this.currentShift.clientLocation.longitude,
-      this.currentShift.geofenceRadius || this.config.geofenceRadius,
+      this.currentShift.geofenceRadius,
     );
   }
 
   // ─── Fraud Detection Integration ──────────────────────────────────────────
 
   private runFraudChecks(current: LocationPoint, previous: LocationPoint | null) {
-    if (!this.state.isShiftActive) return;
+    if (!this.currentShift || this.currentShift.endTime <= Date.now()) return;
 
     const signals = checkForFraudSignals(current, previous, this.state, this.currentShift);
 
@@ -417,8 +453,9 @@ class LocationTrackingEngine {
 
   /** Async mock location check — doesn't block the main flow. */
   private async checkMockLocationAsync(location: LocationPoint) {
+    const shift = this.currentShift;
     const isMock = await checkMockLocation(location);
-    if (isMock) {
+    if (isMock && shift && shift === this.currentShift && shift.endTime > Date.now()) {
       this.flagSuspicious(this.state.suspiciousScore + 50);
       this.onFraudAlert?.({
         type: 'LOCATION_SPOOFING',

@@ -6,6 +6,7 @@ import {config} from '../constants/config';
 export const ACCESS_TOKEN_KEY = '@nannyapp_access_token';
 export const REFRESH_TOKEN_KEY = '@nannyapp_refresh_token';
 export const FORCE_SIGN_OUT_EVENT = 'FORCE_SIGN_OUT';
+export const ACCESS_TOKEN_REFRESHED = 'ACCESS_TOKEN_REFRESHED';
 
 const Axios = axios.create({
   headers: {
@@ -13,8 +14,8 @@ const Axios = axios.create({
   },
 });
 
-// Bank details and friends' phone numbers stay out of the logs.
-const isPrivate = (url = '') => /\/bank-accounts|\/referrals$/.test(url);
+// Keep financial details, phone numbers and location data out of the logs.
+const isPrivate = (url = '') => /\/bank-accounts|\/referrals$|\/location\/|\/job-location\b|\/vendor\/home\b/.test(url);
 
 // ─── Request interceptor: attach access token + log ──────────────────────────
 Axios.interceptors.request.use(async (reqConfig) => {
@@ -93,6 +94,7 @@ Axios.interceptors.response.use(
           [ACCESS_TOKEN_KEY, newAccess],
           [REFRESH_TOKEN_KEY, newRefresh],
         ]);
+        DeviceEventEmitter.emit(ACCESS_TOKEN_REFRESHED);
 
         processQueue(null, newAccess);
         original.headers.Authorization = `Bearer ${newAccess}`;

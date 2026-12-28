@@ -13,13 +13,11 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Alert,
-  Dimensions,
   Keyboard,
   Platform,
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -27,7 +25,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import MapView, {Circle, Marker, PROVIDER_GOOGLE, Region} from 'react-native-maps';
 import {GooglePlacesAutocomplete} from 'react-native-google-places-autocomplete';
-import Geolocation from '@react-native-community/geolocation';
+import {getCurrentPosition} from '../../services/location/currentPosition';
 import Svg, {Path} from 'react-native-svg';
 import {useAuth, useTheme} from '../../context';
 import {ScreenHeader} from '../../components/ScreenHeader';
@@ -37,8 +35,6 @@ import {GOOGLE_MAPS_API_KEY, reverseGeocode, config} from '../../constants/confi
 import {FontSizes, Spacing, scaleLineHeight} from '../../constants';
 import Axios from '../../services/Axios';
 import {addJobLocation} from '../../services/jobLocationApi';
-
-const {width: SW, height: SH} = Dimensions.get('window');
 
 const DURATION_OPTIONS = [
   {label: '2 hrs', hours: 2},
@@ -84,7 +80,6 @@ export function CreateShiftScreen() {
   const [durationHours, setDurationHours] = useState(8);
   const [geofenceRadius, setGeofenceRadius] = useState(150);
   const [submitting, setSubmitting] = useState(false);
-  const [mapReady, setMapReady] = useState(false);
   const [initialRegion, setInitialRegion] = useState<Region>({
     latitude: 28.6139,
     longitude: 77.209,
@@ -94,37 +89,28 @@ export function CreateShiftScreen() {
 
   // Get current location on mount
   useEffect(() => {
-    Geolocation.getCurrentPosition(
-      pos => {
-        const region = {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          latitudeDelta: 0.01,
-          longitudeDelta: 0.01,
-        };
-        setInitialRegion(region);
-      },
-      () => {},
-      {enableHighAccuracy: false, timeout: 10000, maximumAge: 60000},
-    );
+    getCurrentPosition().then(({coords}) => {
+      const region = {
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        latitudeDelta: 0.01,
+        longitudeDelta: 0.01,
+      };
+      setInitialRegion(region);
+    }).catch(() => console.warn('[Shift] Initial map position unavailable'));
   }, []);
 
   const goToCurrentLocation = useCallback(async () => {
-    Geolocation.getCurrentPosition(
-      async pos => {
-        const {latitude, longitude} = pos.coords;
-        const address = await reverseGeocode(latitude, longitude);
-        setSelectedLocation({latitude, longitude, address});
-        mapRef.current?.animateToRegion({
-          latitude,
-          longitude,
-          latitudeDelta: 0.005,
-          longitudeDelta: 0.005,
-        }, 500);
-      },
-      err => Alert.alert('Location Error', err.message),
-      {enableHighAccuracy: true, timeout: 15000, maximumAge: 5000},
-    );
+    try {
+      const {coords: {latitude, longitude}} = await getCurrentPosition(true);
+      mapRef.current?.animateToRegion({
+        latitude, longitude, latitudeDelta: 0.005, longitudeDelta: 0.005,
+      }, 500);
+      const address = await reverseGeocode(latitude, longitude);
+      setSelectedLocation({latitude, longitude, address});
+    } catch (error) {
+      Alert.alert('Location Error', error instanceof Error ? error.message : 'Location unavailable');
+    }
   }, []);
 
   const onMapPress = useCallback(async (e: {nativeEvent: {coordinate: {latitude: number; longitude: number}}}) => {
@@ -226,7 +212,6 @@ export function CreateShiftScreen() {
           provider={PROVIDER_GOOGLE}
           initialRegion={initialRegion}
           onPress={onMapPress}
-          onMapReady={() => setMapReady(true)}
           showsUserLocation
           showsMyLocationButton={false}
           customMapStyle={mapStyle}>

@@ -10,8 +10,10 @@ import android.os.Build
 import android.os.Looper
 import androidx.core.app.ActivityCompat
 import com.facebook.react.bridge.*
+import com.facebook.react.common.LifecycleState
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.google.android.gms.location.*
+import java.lang.ref.WeakReference
 
 /**
  * NannyLocationModule — Android native module for battery-efficient location tracking.
@@ -27,6 +29,12 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
 
     override fun getName() = "NannyLocationModule"
 
+    @ReactMethod
+    fun addListener(eventName: String) = Unit
+
+    @ReactMethod
+    fun removeListeners(count: Int) = Unit
+
     private val fusedClient: FusedLocationProviderClient by lazy {
         LocationServices.getFusedLocationProviderClient(reactContext)
     }
@@ -37,16 +45,71 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
         ActivityRecognition.getClient(reactContext)
     }
 
-    private var significantChangeCallback: LocationCallback? = null
+    companion object {
+        @Volatile private var observer = WeakReference<NannyLocationModule>(null)
+
+        // Keep the JS shift engine informed, but never rely on it for background uploads.
+        fun forwardLocation(location: Location): Boolean {
+            val module = observer.get() ?: return false
+            val context = module.reactContext
+            if (!context.hasActiveReactInstance()) return false
+            val foreground = context.lifecycleState == LifecycleState.RESUMED
+            val map = module.locationToMap(location)
+            map.putString("nativeDelivery", if (foreground) "foreground" else "background")
+            try {
+                context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                    .emit("onSignificantLocationChange", map)
+            } catch (error: IllegalStateException) {
+                android.util.Log.w("NannyLocation", "React bridge unavailable; sending natively", error)
+                return false
+            }
+            return foreground
+        }
+    }
+
     private var gpsBurstCallback: LocationCallback? = null
     private var gpsBurstPromise: Promise? = null
     private var gpsBurstPoints: WritableArray? = null
     private var gpsBurstMaxPoints: Int = 3
     private var gpsBurstCount: Int = 0
 
+    @ReactMethod
+    fun getCurrentPosition(maxAgeMs: Double, timeoutMs: Double, promise: Promise) {
+        readPosition(maxAgeMs.toLong(), timeoutMs.toLong(), Priority.PRIORITY_BALANCED_POWER_ACCURACY, promise)
+    }
+
+    @ReactMethod
+    fun getPrecisePosition(promise: Promise) {
+        readPosition(5_000L, 6_000L, Priority.PRIORITY_HIGH_ACCURACY, promise)
+    }
+
+    private fun readPosition(maxAgeMs: Long, timeoutMs: Long, priority: Int, promise: Promise) {
+        if (!hasLocationPermission()) {
+            promise.reject("PERMISSION_DENIED", "Precise location permission is required")
+            return
+        }
+        val request = CurrentLocationRequest.Builder()
+            .setPriority(priority)
+            .setMaxUpdateAgeMillis(maxAgeMs)
+            .setDurationMillis(timeoutMs)
+            .build()
+        try {
+            fusedClient.getCurrentLocation(request, null)
+                .addOnSuccessListener { location ->
+                    if (location == null) {
+                        promise.reject("LOCATION_TIMEOUT", "No recent location available")
+                    } else {
+                        promise.resolve(locationToMap(location))
+                    }
+                }
+                .addOnFailureListener { promise.reject("LOCATION_UNAVAILABLE", it) }
+        } catch (error: SecurityException) {
+            promise.reject("PERMISSION_DENIED", error)
+        }
+    }
+
     // ─── Significant Location Change ─────────────────────────────────────────
 
-    @SuppressLint("MissingPermission")
     @ReactMethod
     fun startSignificantLocationChanges(promise: Promise) {
         if (!hasLocationPermission()) {
@@ -54,36 +117,13 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
             return
         }
 
-        val request = LocationRequest.Builder(
-            Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-            5 * 60 * 1000L // 5 minutes interval
-        ).apply {
-            setMinUpdateDistanceMeters(100f) // 100m displacement
-            setWaitForAccurateLocation(false)
-            setMaxUpdateDelayMillis(10 * 60 * 1000L) // batch delay 10 min
-        }.build()
-
-        significantChangeCallback = object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) {
-                result.lastLocation?.let { location ->
-                    emitLocationEvent("onSignificantLocationChange", location)
-                }
-            }
-        }
-
-        fusedClient.requestLocationUpdates(
-            request,
-            significantChangeCallback!!,
-            Looper.getMainLooper()
-        )
-
+        observer = WeakReference(this)
         promise.resolve(null)
     }
 
     @ReactMethod
     fun stopSignificantLocationChanges(promise: Promise) {
-        significantChangeCallback?.let { fusedClient.removeLocationUpdates(it) }
-        significantChangeCallback = null
+        if (observer.get() === this) observer.clear()
         promise.resolve(null)
     }
 
@@ -104,11 +144,17 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
         val lat = regionMap.getDouble("latitude")
         val lng = regionMap.getDouble("longitude")
         val radius = regionMap.getDouble("radius").toFloat()
+        val endTime = regionMap.getDouble("endTime").toLong()
+        val remaining = endTime - System.currentTimeMillis()
+        if (remaining <= 0) {
+            promise.reject("INVALID_ARGS", "Shift already ended")
+            return
+        }
 
         val geofence = Geofence.Builder()
             .setRequestId(id)
             .setCircularRegion(lat, lng, radius)
-            .setExpirationDuration(Geofence.NEVER_EXPIRE)
+            .setExpirationDuration(remaining)
             .setTransitionTypes(
                 Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT
             )
@@ -123,7 +169,10 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
         val intent = getGeofencePendingIntent()
 
         geofencingClient.addGeofences(request, intent)
-            .addOnSuccessListener { promise.resolve(null) }
+            .addOnSuccessListener {
+                LocationForegroundService.saveFence(reactContext, id, lat, lng, radius, endTime)
+                promise.resolve(null)
+            }
             .addOnFailureListener { e ->
                 promise.reject("GEOFENCE_ERROR", e.message)
             }
@@ -131,6 +180,7 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun removeGeofence(regionId: String, promise: Promise) {
+        LocationForegroundService.clearFence(reactContext, regionId)
         geofencingClient.removeGeofences(listOf(regionId))
             .addOnSuccessListener { promise.resolve(null) }
             .addOnFailureListener { e -> promise.reject("GEOFENCE_ERROR", e.message) }
@@ -138,6 +188,7 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun removeAllGeofences(promise: Promise) {
+        LocationForegroundService.clearFence(reactContext)
         geofencingClient.removeGeofences(getGeofencePendingIntent())
             .addOnSuccessListener { promise.resolve(null) }
             .addOnFailureListener { e -> promise.reject("GEOFENCE_ERROR", e.message) }
@@ -186,8 +237,9 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
         )
 
         // Safety timeout — ensure burst ends
+        val callback = gpsBurstCallback
         android.os.Handler(Looper.getMainLooper()).postDelayed({
-            finishGPSBurst()
+            if (gpsBurstCallback === callback) finishGPSBurst()
         }, durationMs.toLong() + 5000)
     }
 
@@ -222,16 +274,27 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun startForegroundService(title: String, body: String, promise: Promise) {
+        if (!LocationForegroundService.isConfigured(reactContext)) {
+            promise.reject("NOT_READY", "Missing tracking configuration or location permission")
+            return
+        }
         val intent = Intent(reactContext, LocationForegroundService::class.java).apply {
+            putExtra("fromApp", true)
             putExtra("title", title)
             putExtra("body", body)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            reactContext.startForegroundService(intent)
-        } else {
-            reactContext.startService(intent)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                reactContext.startForegroundService(intent)
+            } else {
+                reactContext.startService(intent)
+            }
+            promise.resolve(true)
+        } catch (e: IllegalStateException) {
+            promise.reject("SERVICE_UNAVAILABLE", e)
+        } catch (e: SecurityException) {
+            promise.reject("PERMISSION_DENIED", e)
         }
-        promise.resolve(null)
     }
 
     @ReactMethod
@@ -251,12 +314,6 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
         promise.resolve(null)
     }
 
-    @ReactMethod
-    fun clearTrackingConfig(promise: Promise) {
-        LocationForegroundService.clearConfig(reactContext)
-        promise.resolve(null)
-    }
-
     // ─── Mock Location Detection ─────────────────────────────────────────────
 
     @ReactMethod
@@ -271,41 +328,7 @@ class NannyLocationModule(private val reactContext: ReactApplicationContext) :
         promise.resolve(isMock)
     }
 
-    // ─── Battery Info ────────────────────────────────────────────────────────
-
-    @ReactMethod
-    fun getBatteryInfo(promise: Promise) {
-        val batteryIntent = reactContext.registerReceiver(
-            null,
-            android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
-        )
-        val level = batteryIntent?.let { intent ->
-            val lvl = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
-            val scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
-            if (lvl >= 0 && scale > 0) (lvl.toFloat() / scale * 100).toInt() else -1
-        } ?: -1
-
-        val isCharging = batteryIntent?.let { intent ->
-            val status = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
-            status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
-                status == android.os.BatteryManager.BATTERY_STATUS_FULL
-        } ?: false
-
-        val result = Arguments.createMap().apply {
-            putInt("level", level)
-            putBoolean("isCharging", isCharging)
-        }
-        promise.resolve(result)
-    }
-
     // ─── Helpers ─────────────────────────────────────────────────────────────
-
-    private fun emitLocationEvent(eventName: String, location: Location) {
-        val map = locationToMap(location)
-        reactContext
-            .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-            .emit(eventName, map)
-    }
 
     private fun locationToMap(location: Location): WritableMap {
         return Arguments.createMap().apply {

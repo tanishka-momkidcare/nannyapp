@@ -14,10 +14,12 @@ export interface LocationPoint {
   heading?: number;
   timestamp: number; // unix ms
   provider?: 'gps' | 'network' | 'fused' | 'significant-change';
+  nativeDelivery?: 'foreground' | 'background';
 }
 
 export interface GeofenceRegion {
   id: string;
+  endTime: number;
   latitude: number;
   longitude: number;
   radius: number; // meters (100–200m)
@@ -136,7 +138,8 @@ export interface TrackingConfig {
 
   // Timing
   gpsBurstDuration: number;          // 30–60 seconds
-  batchInterval: number;             // 15–30 minutes (ms)
+  batchInterval: number;
+  stationaryInterval: number;
   shiftCheckInterval: number;        // 15–20 minutes (ms)
   maxSilenceBeforeAlert: number;     // 30–60 minutes (ms)
 
@@ -155,9 +158,10 @@ export const DEFAULT_TRACKING_CONFIG: TrackingConfig = {
   geofenceRadius: 150,
   nearClientRadius: 500,
   gpsBurstDuration: 45_000,          // 45 seconds
-  batchInterval: __DEV__ ? 60_000 : 20 * 60_000, // 1 min in dev, 20 min in prod
+  batchInterval: 2 * 60_000,
+  stationaryInterval: 10 * 60_000,
   shiftCheckInterval: __DEV__ ? 2 * 60_000 : 15 * 60_000, // 2 min in dev, 15 min in prod
-  maxSilenceBeforeAlert: __DEV__ ? 5 * 60_000 : 45 * 60_000, // 5 min in dev, 45 min in prod
+  maxSilenceBeforeAlert: __DEV__ ? 15 * 60_000 : 45 * 60_000,
   minAccuracyThreshold: 50,
   gpsBurstMaxPoints: 3,
   suspiciousThreshold: 60,
@@ -183,12 +187,13 @@ export interface NativeLocationModule {
   stopActivityRecognition(): Promise<void>;
 
   // Android-specific
-  startForegroundService?(title: string, body: string): Promise<void>;
+  getCurrentPosition?(maxAgeMs: number, timeoutMs: number): Promise<LocationPoint>;
+  getPrecisePosition?(): Promise<LocationPoint>;
+  startForegroundService?(title: string, body: string): Promise<boolean>;
   stopForegroundService?(): Promise<void>;
 
   // Utility
   checkMockLocation?(location: LocationPoint): Promise<boolean>;
-  getBatteryInfo?(): Promise<{ level: number; isCharging: boolean }>;
 }
 
 // ─── Event Names ─────────────────────────────────────────────────────────────

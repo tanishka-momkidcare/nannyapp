@@ -69,7 +69,7 @@ export function TermsScreen() {
       <Card>
         <Text accessibilityRole="header" style={[styles.title, {color: colors.text}]}>{terms.title}</Text>
         <Text style={[styles.body, {color: muted}]}>{terms.en}</Text>
-        <Text style={[styles.note, {color: muted}]}>MOMKIDCARE® और सेवा प्रदाता के बीच</Text>
+        <Text style={[styles.note, {color: muted}]}>Momkidcare® और सेवा प्रदाता के बीच</Text>
       </Card>
 
       <SectionTitle>मुख्य बातें</SectionTitle>

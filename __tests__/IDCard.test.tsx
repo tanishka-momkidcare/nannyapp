@@ -4,13 +4,18 @@ import ReactTestRenderer from 'react-test-renderer';
 import {IDCardScreen} from '../src/screens/idcard/IDCardScreen';
 import {fetchVendorHome} from '../src/services/authApi';
 
+let mockProfileImageUrl: string | null = null;
+
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({goBack: jest.fn()}),
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
 }));
 jest.mock('react-native-config', () => ({}));
 jest.mock('react-native-safe-area-context', () => ({SafeAreaView: require('react-native').View}));
-jest.mock('../src/context', () => ({useTheme: () => ({colors: {}, isDark: false})}));
+jest.mock('../src/context', () => ({
+  useTheme: () => ({colors: {}, isDark: false}),
+  useAuth: () => ({loadVendorHome: require('../src/services/authApi').fetchVendorHome, profileImageUrl: mockProfileImageUrl}),
+}));
 jest.mock('../src/services/authApi', () => ({fetchVendorHome: jest.fn()}));
 jest.mock('../src/assets/mkcLogoWhite.svg', () => () => null);
 jest.mock('../src/assets/icons/idCardTab.svg', () => () => null);
@@ -32,12 +37,22 @@ const render = async (data: unknown) => {
 };
 
 afterEach(async () => {
+  mockProfileImageUrl = null;
   await ReactTestRenderer.act(async () => renderer.unmount());
 });
 
+test('the ID card uses the resolved photo rather than treating a storage key as a URL', async () => {
+  mockProfileImageUrl = 'https://example.test/signed-image';
+  await render({...home, vendor: {...home.vendor, profileImage: 'private/photo.jpg'}});
+  expect(renderer.root.findByProps({accessibilityLabel: 'प्रोफाइल फोटो'}).props.source)
+    .toEqual({uri: mockProfileImageUrl});
+});
+
 test('the card prints what the server sends and leaves the rest blank', async () => {
+  jest.mocked(fetchVendorHome).mockClear();
   await render(home);
 
+  expect(fetchVendorHome).toHaveBeenCalledTimes(1);
   expect(texts()).toEqual(expect.arrayContaining(['Pratima devi', '9310634789', 'Anand Vihar', 'Vendor Id : —']));
   expect(texts()).not.toContain('Vendor Id : 6b16');
   expect(texts()).toContain('क्लाइंट की जानकारी अभी उपलब्ध नहीं है');

@@ -1,6 +1,6 @@
 # NannyApp
 
-A React Native childcare/nanny booking app for the **MomKidCare** platform.
+A React Native childcare/nanny booking app for the **Momkidcare** platform.
 
 ---
 
@@ -43,7 +43,8 @@ nannyApp/
 │   │   ├── onboarding/
 │   │   │   └── WelcomeScreen.tsx   # 3-slide onboarding (first launch only)
 │   │   ├── auth/
-│   │   │   ├── SignUpScreen.tsx    # Registration form (initial route after onboarding)
+│   │   │   ├── SignUpScreen.tsx    # Registration form preview (no API yet)
+│   │   │   ├── OTPScreen.tsx       # SMS verification, including six-digit paste
 │   │   │   └── SignInScreen.tsx    # Login form
 │   │   └── home/
 │   │       └── HomeScreen.tsx      # Protected home screen
@@ -69,19 +70,19 @@ nannyApp/
 │   First Launch    Not Logged In   Logged In          │
 │         │             │              │               │
 │   ┌─────▼─────┐  ┌───▼────┐   ┌────▼─────┐         │
-│   │ Onboarding│  │ SignUp  │   │  Home    │         │
+│   │ Onboarding│  │ SignIn  │   │  Home    │         │
 │   │ (3 slides)│  │Screen  │   │ (Protected)│        │
 │   └─────┬─────┘  └───┬────┘   └──────────┘         │
 │         │             │                              │
 │   Skip / Get Started  │                              │
 │         │        ┌────▼────┐                         │
-│         └───────►│ SignUp  │◄──────┐                 │
+│         └───────►│ SignIn  │◄──────┐                 │
 │                  └────┬────┘       │                 │
 │                       │      "Already have           │
 │                  "Sign In"    an account?"            │
 │                       │            │                 │
 │                  ┌────▼────┐       │                 │
-│                  │ SignIn  │───────┘                  │
+│                  │ SignUp  │───────┘                  │
 │                  └────┬────┘                         │
 │                       │                              │
 │                  Authenticated                       │
@@ -98,13 +99,21 @@ nannyApp/
 | Navigator        | Condition                          | Screens             |
 | ---------------- | ---------------------------------- | ------------------- |
 | OnboardingStack  | `!hasSeenOnboarding`               | WelcomeScreen       |
-| AuthStack        | `hasSeenOnboarding && !isLoggedIn` | SignUp, SignIn       |
+| AuthStack        | `hasSeenOnboarding && !isLoggedIn` | SignIn, SignUp, Terms, OTPVerification |
 | AppStack         | `isLoggedIn`                       | Home (+ future)     |
 
-- **Skip** on onboarding → completes onboarding → lands on **SignUp**
+- **Skip** on onboarding → completes onboarding → lands on **SignIn**
 - **Get Started** (last slide) → same as Skip
-- SignUp ↔ SignIn freely navigable
-- **Sign Out** → returns to SignUp
+- SignIn opens SignUp. The registration preview does not submit data or sign anyone in.
+- Both forms open the same Terms page without changing consent. Paste a six-digit OTP into any verification box.
+- **Sign Out** → returns to SignIn
+
+### Vendor profile photo
+
+`GET /api/v1/vendor/home` must return `data.vendor.profileImage` as a non-empty
+image URL, a storage path, or `null` when there is no photo. Home, Profile and
+the ID card share the same image. Website `img/media/` paths are public; private
+blob paths use the VMS signed URL service. Signed URLs stay in memory only.
 
 ---
 
@@ -174,7 +183,7 @@ adb reverse tcp:8081 tcp:8081
 - Theme system (light/dark) with `ThemeContext`
 - Auth state management with `AuthContext` + AsyncStorage
 - Onboarding flow (3-slide welcome, skip support)
-- Auth screens: SignUp (initial route), SignIn
+- Auth screens: SignIn (initial route), SignUp, Terms, OTPVerification
 - Protected Home screen
 - `ScreenWrapper` component for consistent safe area + status bar
 - Navigation: OnboardingStack → AuthStack → AppStack

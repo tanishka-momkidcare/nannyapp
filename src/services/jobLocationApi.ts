@@ -3,7 +3,6 @@
  *
  * Wraps the /api/v1/job-location endpoints:
  *  - POST   /api/v1/job-location      — create a job location record
- *  - PATCH  /api/v1/job-location/:id  — partially update a record
  */
 
 import Axios from './Axios';
@@ -47,19 +46,6 @@ export interface AddJobLocationParams {
   locationType?: LocationType;
 }
 
-export interface UpdateJobLocationParams {
-  latitude?: number;
-  longitude?: number;
-  address?: string;
-  area?: string;
-  city?: string;
-  state?: string;
-  pincode?: string;
-  landmark?: string;
-  locationType?: LocationType;
-  isActive?: boolean;
-}
-
 interface ApiResponse<T> {
   success: boolean;
   message: string;
@@ -80,28 +66,15 @@ export async function addJobLocation(
   const {data} = await Axios.post<ApiResponse<JobLocation[]>>(
     `${config.API_HOST}/api/v1/job-location`,
     {locations},
+    {timeout: 20_000},
   );
 
-  if (!data.success) {
-    throw new Error(data.message || 'Failed to add job location');
+  if (data?.success !== true) {
+    throw new Error(data?.message || 'Failed to add job location');
   }
-
-  return data.data;
-}
-
-// ─── Update Job Location ─────────────────────────────────────────────────────
-
-export async function updateJobLocation(
-  id: string,
-  params: UpdateJobLocationParams,
-): Promise<JobLocation> {
-  const {data} = await Axios.patch<ApiResponse<JobLocation>>(
-    `${config.API_HOST}/api/v1/job-location/${id}`,
-    params,
-  );
-
-  if (!data.success) {
-    throw new Error(data.message || 'Failed to update job location');
+  if (!Array.isArray(data.data) || data.data.length !== locations.length ||
+      data.data.some(location => typeof location?._id !== 'string' || !location._id.trim())) {
+    throw new Error('Job location API must return one saved record with an _id per location');
   }
 
   return data.data;

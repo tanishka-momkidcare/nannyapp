@@ -1,6 +1,7 @@
 export type AuthStackParamList = {
   SignIn: undefined;
   SignUp: undefined;
+  Terms: undefined;
   OTPVerification: {phone: string};
 };
 

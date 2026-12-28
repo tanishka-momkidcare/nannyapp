@@ -1,7 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator,
-  PermissionsAndroid,
   Platform,
   StyleSheet,
   View,
@@ -32,7 +31,7 @@ import {tabTransition} from '../tabTransition';
 import {TabBarVisibilityProvider, useTheme} from '../../context';
 import {LocationTrackingProvider} from '../../context/LocationTrackingContext';
 import {useAuth} from '../../context/AuthContext';
-import {fetchVendorHome} from '../../services/authApi';
+import {checkBackgroundLocationReady} from '../../services/location/permissions';
 import type {AppStackParamList, BottomTabParamList} from '../types';
 
 const Tab = createBottomTabNavigator<BottomTabParamList>();
@@ -43,8 +42,7 @@ function BottomTabs() {
     <TabBarVisibilityProvider>
       <Tab.Navigator
         tabBar={props => <GlassPillTabBar {...props} />}
-        // Tabs are built up front so none appears half-drawn on its first visit.
-        screenOptions={{headerShown: false, lazy: false, ...tabTransition}}>
+        screenOptions={{headerShown: false, lazy: true, ...tabTransition}}>
         <Tab.Screen name="Home" component={HomeScreen} />
         <Tab.Screen name="Jobs" component={JobsScreen} />
         <Tab.Screen name="IDCard" component={IDCardScreen} />
@@ -53,23 +51,6 @@ function BottomTabs() {
       </Tab.Navigator>
     </TabBarVisibilityProvider>
   );
-}
-
-/**
- * Check if both fine + background location are granted (Android).
- */
-async function checkAllPermissions(): Promise<boolean> {
-  if (Platform.OS !== 'android') return true;
-  const fine = await PermissionsAndroid.check(
-    PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-  );
-  if (!fine) return false;
-  const apiLevel = Number(Platform.Version);
-  if (apiLevel < 29) return true; // pre-Q: fine = always
-  const background = await PermissionsAndroid.check(
-    PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION,
-  );
-  return fine && background;
 }
 
 /**
@@ -89,11 +70,12 @@ export function AppStack() {
   const {
     hasLocationPermission,
     hasJobLocation,
+    loadVendorHome,
     setHasLocationPermission,
     setHasJobLocation,
   } = useAuth();
   const {colors} = useTheme();
-  const [resolving, setResolving] = useState(true);
+  const [gate, setGate] = useState<'permissions' | 'locations' | 'ready'>('permissions');
 
   // Single upfront check: permissions → API → done
   useEffect(() => {
@@ -102,17 +84,19 @@ export function AppStack() {
     (async () => {
       try {
         // Step 1: Check actual device permissions
-        const permsOk = await checkAllPermissions();
+        const permsOk = Platform.OS !== 'android' || await checkBackgroundLocationReady();
         if (cancelled) return;
 
-        if (permsOk && !hasLocationPermission) {
-          await setHasLocationPermission(true);
+        if (permsOk !== hasLocationPermission) {
+          await setHasLocationPermission(permsOk);
+          if (cancelled) return;
         }
 
-        // Step 2: If permissions are fine, check backend for job locations
+        // Start tracking while the job-location lookup is pending, without flashing the editor.
         if (permsOk && !hasJobLocation) {
+          setGate('locations');
           try {
-            const home = await fetchVendorHome();
+            const home = await loadVendorHome();
             if (cancelled) return;
             const hasLoc = !!(
               home.primaryLocation || home.secondaryLocations.length > 0
@@ -121,11 +105,11 @@ export function AppStack() {
               await setHasJobLocation(true);
             }
           } catch {
-            // API failed — fall through to setup screen
+            console.warn('[JobLocation] Could not check existing locations');
           }
         }
       } finally {
-        if (!cancelled) setResolving(false);
+        if (!cancelled) setGate('ready');
       }
     })();
 
@@ -136,13 +120,13 @@ export function AppStack() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Show loading while resolving — prevents screen flashing
-  if (resolving) {
-    return (
+  if (gate !== 'ready') {
+    const loader = (
       <View style={[loadStyles.container, {backgroundColor: colors.background}]}>
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
+    return gate === 'permissions' ? loader : <LocationTrackingProvider>{loader}</LocationTrackingProvider>;
   }
 
   return (
@@ -152,10 +136,10 @@ export function AppStack() {
         {!hasLocationPermission ? (
           <Stack.Screen name="LocationPermission" component={LocationPermissionScreen} />
         ) : !hasJobLocation ? (
-          <>
+          <Stack.Group navigationKey="job-location-setup">
             <Stack.Screen name="JobLocationSetup" component={JobLocationSetupScreen} />
             <Stack.Screen name="EditLocation" component={EditLocationScreen} />
-          </>
+          </Stack.Group>
         ) : (
           <>
             <Stack.Screen name="MainTabs" component={BottomTabs} />

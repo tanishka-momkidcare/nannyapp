@@ -6,12 +6,11 @@
  * GPS option also available. User cannot access home until a location is saved.
  */
 
-import React, {useCallback, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Dimensions,
-  PermissionsAndroid,
-  Platform,
   StatusBar,
   StyleSheet,
   Text,
@@ -19,15 +18,14 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import Geolocation from '@react-native-community/geolocation';
+import {getCurrentJobLocation, getCurrentPosition} from '../../services/location/currentPosition';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import Svg, {Circle, Path} from 'react-native-svg';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useTheme} from '../../context/ThemeContext';
 import {useAuth} from '../../context/AuthContext';
-import {FontSizes, BorderRadius, Spacing, reverseGeocode} from '../../constants';
-import {addJobLocation} from '../../services/jobLocationApi';
+import {FontSizes, BorderRadius, Spacing} from '../../constants';
 import {LoginScreenMomWithBaby} from '../../assets/images/LoginScreenMomWithBaby';
 import {BottomRightDecoration} from '../../components/BottomRightDecoration';
 import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
@@ -50,54 +48,36 @@ function PinIcon({size = 22, color = '#1B7FF6'}: {size?: number; color?: string}
 
 export function JobLocationSetupScreen() {
   const {colors, isDark} = useTheme();
-  const {vendorId, setHasJobLocation, updateVendorLocation} = useAuth();
+  const {saveJobLocation} = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
 
   const [gpsLoading, setGpsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
 
-  const handleCurrentLocation = useCallback(async () => {
-    if (gpsLoading || saving) return;
+  useEffect(() => {
+    getCurrentPosition().catch(() => console.warn('[JobLocation] Initial fix unavailable'));
+  }, []);
+
+  async function handleCurrentLocation() {
+    if (pending.current) return;
+    pending.current = true;
     setGpsLoading(true);
     try {
-      if (Platform.OS === 'android') {
-        const granted = await PermissionsAndroid.check(
-          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-        );
-        if (!granted) {
-          setGpsLoading(false);
-          return;
-        }
-      }
-      const pos: {lat: number; lng: number} = await new Promise((resolve, reject) => {
-        Geolocation.getCurrentPosition(
-          p => resolve({lat: p.coords.latitude, lng: p.coords.longitude}),
-          err => reject(err),
-          {enableHighAccuracy: false, timeout: 20000, maximumAge: 60000},
-        );
-      });
-      const addr = await reverseGeocode(pos.lat, pos.lng);
-      const label = addr || `${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)}`;
-
+      const {label, lat, lng} = await getCurrentJobLocation();
+      if (!navigation.isFocused()) return;
       setSaving(true);
       setGpsLoading(false);
-
-      if (vendorId) {
-        await addJobLocation({
-          vendorId,
-          latitude: pos.lat,
-          longitude: pos.lng,
-          address: label,
-          locationType: 'HOME',
-        });
-      }
-      await updateVendorLocation(label);
-      await setHasJobLocation(true);
-    } catch {
+      await saveJobLocation(label, lat, lng);
+    } catch (error) {
+      console.warn('[JobLocation] Setup failed', error instanceof Error ? error.message : 'GPS unavailable');
+      Alert.alert('लोकेशन सेव नहीं हुई', 'कृपया फिर से कोशिश करें या अपना एरिया खोजें।');
+    } finally {
+      pending.current = false;
       setGpsLoading(false);
       setSaving(false);
     }
-  }, [gpsLoading, saving, vendorId, setHasJobLocation, updateVendorLocation]);
+  }
 
   return (
     <SafeAreaView style={[st.safe, {backgroundColor: colors.background}]}>
@@ -125,6 +105,7 @@ export function JobLocationSetupScreen() {
             {backgroundColor: colors.inputBackground, borderColor: colors.inputBorder},
           ]}
           activeOpacity={0.7}
+          disabled={gpsLoading || saving}
           onPress={() => navigation.navigate('EditLocation')}>
           <Ionicons
             name="search-outline"
@@ -209,7 +190,7 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 48,
-    borderRadius: BorderRadius.input,
+    borderRadius: BorderRadius.lg,
     borderWidth: 1,
     paddingHorizontal: 14,
     marginBottom: 12,
@@ -221,7 +202,7 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 14,
-    borderRadius: BorderRadius.card,
+    borderRadius: BorderRadius.xl,
     borderWidth: 1,
     marginBottom: 8,
     gap: 12,

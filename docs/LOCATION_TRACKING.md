@@ -1,5 +1,7 @@
 # Location Tracking, Geofencing & Fraud Detection — Complete System Guide
 
+See [all tracking conditions](./LOCATION_FETCH.md) for app states, permissions, shift checks, manual requests, failures, recovery and the [Close all verification procedure](./LOCATION_FETCH.md#how-to-verify-close-all).
+
 ## Table of Contents
 
 1. [System Overview](#system-overview)
@@ -18,7 +20,30 @@
 
 ## System Overview
 
-An ultra battery-efficient, event-driven location tracking system for the MomKidCare nanny service app. Key capabilities:
+### Current tracking policy
+
+- Tracking starts for a signed-in vendor once location permission is granted, **including outside shifts**. Android requires precise and background access. Logout or permission revocation stops the tracking session.
+- In both debug and release, **one Android foreground service** requests balanced-power fixes every **2 minutes**, with or without a shift. This continues in the background and after swiping away the task while the service is running. A displacement of at least **100 m** from the last report counts as moving. Otherwise it reports the first usable fix after **10 minutes**. These are targets, not guaranteed delivery times.
+- Startup, resume, leaving the app and task removal request a quick fix unless one is in progress or the previous report is under 30 seconds old. Android can use a fix up to 30 seconds old or wait up to 6 seconds. If a reportable fix is worse than 50 m, the service tries one fresh high-accuracy fix for up to 6 more seconds before skipping it.
+- With a foreground JS listener the service forwards the fix for authenticated upload. The first fix waits for shift classification, not another GPS read. In the background or without a listener the service posts directly, using the saved token. Axios refreshes it while JS is available. Native HTTP alone cannot renew expired tokens or replay missed fixes.
+- The provider flushes pending shift points on backgrounding and every 2 minutes. It takes foreground snapshots on the same 2/10-minute policy when the service is unavailable or after 12 minutes without an engine update. It does not poll GPS alongside healthy native reporting.
+- Shift tracking adds proximity checks and entry/exit reports. The backend must return `{shift: null}` or a matching assignment with coordinates, a positive radius and Unix millisecond `startTime`/`endTime`. On expiry the app removes the fence and motion checks, not regular tracking. Android also expires the OS fence independently of JS. Resume rechecks the deadline.
+- Android boot and keepalive recovery require saved session configuration and permission. Force-stop can block recovery. Web and builds without the native module only have foreground snapshots; the current Xcode target does not include the iOS tracking bridge.
+
+### First job location after login
+
+Job setup and editing start a position request when opened and share any in-flight
+JS request with the location button. Android uses the
+fused provider, allowing a fix up to 30 seconds old or requesting a new one for up
+to 6 seconds. The manual shift location button separately requests high accuracy
+with a maximum fix age of 5 seconds. Only tapping the job location button looks up the address (4-second timeout).
+The server save is separate; the app does not save a placeholder on lookup failure.
+`POST /api/v1/job-location` must acknowledge each submitted location with a saved record
+containing `_id` in the `data` array. Only then is setup complete. The setup routes
+are removed together so the first save opens Home; later profile edits return to the
+previous screen. Failed saves keep the editor open for retry.
+
+An ultra battery-efficient, event-driven location tracking system for the Momkidcare nanny service app. Key capabilities:
 
 - **Real-time geofencing** — automatically detects when a nanny arrives at or departs from a client's home
 - **Shift tracking** — records arrival/departure times, time inside geofence
@@ -60,15 +85,14 @@ An ultra battery-efficient, event-driven location tracking system for the MomKid
 │ • BootReceiver         │     │                            │
 └────────────────────────┘     └────────────────────────────┘
 
-                      ↓ Batch Upload (every 15-30 min)
+                      ↓ Regular reports (2 min moving / 10 min stationary)
 
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        Backend API (external)                          │
 │                                                                       │
 │  POST /api/v1/location/batch   — Ingest location points               │
-│  GET  /api/v1/location/config  — Tracking config                      │
-│  GET  /api/v1/shifts/active    — Active shift lookup                  │
-│  POST /api/v1/fraud/alert      — Fraud signal report                  │
+│  GET  /api/v1/location/shifts/active — Active shift lookup            │
+│  POST /api/v1/location/fraud/alert   — Fraud signal report            │
 │                                                                       │
 │  Server-side fraud detection + cron jobs run on the backend service.   │
 └────────────────────────────────────────────────────────────────────────┘
@@ -95,13 +119,13 @@ An ultra battery-efficient, event-driven location tracking system for the MomKid
 
 3. LocationBatchManager.addPoint()
    ├── Filter: accuracy > 50m → REJECT
-   ├── Filter: displacement < 100m from last accepted → SKIP
+   ├── Skip displacement < 100m except service-selected fixes and fence events
    └── Buffer point (up to 50 points)
 
-4. LocationBatchManager.flush() (every 15-30 min, or buffer full)
+4. LocationBatchManager.flush() (on service handoff, geofence transitions, backgrounding, shift end, full buffer or 2-minute tick)
    ├── Calls uploadLocationBatch() → POST /api/v1/location/batch
-   ├── On success → retryAttempt = 0
-   └── On failure → saveBatchToDisk() → exponential backoff retry
+   ├── On success → remove acknowledged batch
+   └── On failure → queue up to 10 batches per vendor → retry on the next upload or initialization
 
 5. Backend API processes the batch (server-side, external)
    └── Return: { pointsSaved, fraudAlerts }
@@ -121,7 +145,7 @@ Nanny enters geofence (OS-level CLCircularRegion / GeofencingClient)
        └── Engine → GEOFENCE_MONITOR mode (GPS off, monitor exit only)
 
 Nanny inside geofence
-  └── No GPS polling. Zero battery usage. Only OS-level exit monitoring.
+  └── Periodic shift GPS bursts pause; regular location reports continue.
 
 Nanny exits geofence
   └── onGeofenceTransition(EXIT)
@@ -140,7 +164,7 @@ Backend API receives batch with geofence events
 
 ```
                     ┌──────────┐
-         App Start  │  PASSIVE │ ← Significant Location Change only (near-zero battery)
+         App Start  │  PASSIVE │ ← Regular tracking without shift checks
                     └────┬─────┘
                          │ Shift starts
                          ▼
@@ -251,31 +275,10 @@ Layer 2: SERVER-SIDE (handled by backend API — external to this repo)
 
 ### Core Principles
 
-1. **NEVER continuous GPS** — only significant-change + geofence + rare bursts
-2. **STILL = No tracking** — activity recognition stops GPS when stationary
-3. **Inside geofence = GPS off** — OS-level exit monitoring only
-4. **Batch uploads** — 1 HTTP call every 15-30 min, not per-point
-
-### Battery Impact Estimates
-
-| Scenario | Est. Battery/Hour | Tracking Method |
-|----------|--------------------|-----------------|
-| Off shift (PASSIVE) | <0.5% | Significant change only |
-| On shift, inside geofence | <1% | OS-level exit monitoring |
-| On shift, moving | ~2-3% | Significant change + periodic burst |
-| GPS burst (per burst) | ~0.5% | 30-60s high-accuracy GPS |
-| Suspicious mode | ~4-5% | Elevated burst frequency |
-
-### What Saves Battery
-
-| Technique | Battery Impact | Status |
-|-----------|---------------|--------|
-| Continuous GPS | VERY HIGH (10-15%/hr) | ❌ NEVER used |
-| Significant Location Change | NEGLIGIBLE (<1%/hr) | ✅ Primary |
-| Geofence Monitoring | NEGLIGIBLE (OS-managed) | ✅ Core |
-| Activity Recognition | VERY LOW (<0.5%/hr) | ✅ Shifts |
-| GPS Burst (30-60s) | LOW (~0.5% per burst) | ✅ Occasional |
-| Network Location | VERY LOW | ✅ Preferred |
+1. **No continuous high-accuracy GPS** — use balanced-power fixes and short refinements.
+2. **Stationary** — keep sampling but limit ordinary uploads to a 10-minute heartbeat.
+3. **Inside geofence** — skip the periodic shift burst, not ordinary tracking.
+4. **One upload path per fix** — use JS in the foreground and native HTTP otherwise.
 
 ---
 
@@ -288,13 +291,13 @@ Layer 2: SERVER-SIDE (handled by backend API — external to this repo)
 | `src/services/location/types.ts` | All TypeScript types, interfaces, config defaults | Every location file |
 | `src/services/location/geoUtils.ts` | Haversine, proximity checks, accuracy filter | Engine, BatchManager |
 | `src/services/location/LocationTrackingEngine.ts` | Core state machine + fraud integration | FraudDetection, BatchManager, NativeModule |
-| `src/services/location/LocationBatchManager.ts` | Buffer, flush, exponential backoff retry | Engine, locationApi |
+| `src/services/location/LocationBatchManager.ts` | Buffer, flush, per-vendor retry queue | Engine, locationApi |
 | `src/services/location/FraudDetection.ts` | Client-side teleportation + geofence violation | Engine (called on every location update) |
 | `src/services/location/locationApi.ts` | HTTP client for batch upload, shift fetch, fraud report | BatchManager, Context |
 | `src/services/location/permissions.ts` | Android/iOS permission flow | Engine (shift start) |
 | `src/services/location/index.ts` | Barrel exports | All consumers |
 | `src/context/LocationTrackingContext.tsx` | Provider: engine init, JS fallback, AppState handling | useLocationTrackingContext |
-| `src/hooks/useLocationTracking.ts` | Thin re-export of context hook (backward compat) | Components |
+| `android/app/src/main/java/com/nannyapp/location/LocationCadence.kt` | Movement, stationary and transition thresholds | Android service |
 
 ### Native Modules
 
@@ -317,7 +320,7 @@ LocationTrackingContext (Provider)
 ├── locationApi (uploadLocationBatch, fetchActiveShift, reportFraudAlert)
 └── JS Fallback (Geolocation.getCurrentPosition → uploadLocationBatch)
 
-→ All data sent to external Backend API via locationApi.ts
+→ JS uses locationApi.ts; the Android service sends background fixes directly.
 ```
 
 ---
@@ -351,13 +354,10 @@ Upload a batch of location points from the mobile app.
 
 **Response:** `{ success: true, pointsSaved: 5, fraudAlerts: 0 }`
 
-### GET `/api/v1/location/config?nannyId=...`
-Get tracking configuration (per-nanny overrides or defaults).
-
-### GET `/api/v1/shifts/active?nannyId=...`
+### GET `/api/v1/location/shifts/active?nannyId=...`
 Get the currently active shift. Auto-transitions SCHEDULED → ACTIVE.
 
-### POST `/api/v1/fraud/alert`
+### POST `/api/v1/location/fraud/alert`
 Report a client-detected fraud signal.
 
 ### GET `/api/v1/fraud/alerts?nannyId=...&type=...&resolved=false`
@@ -380,8 +380,8 @@ function HomeScreen() {
     trackingState,     // { mode, isShiftActive, isInsideGeofence, currentActivity, ... }
     activeShift,       // ShiftAssignment | null
     isInitialized,     // boolean
-    lastSentAt,        // Date | null (JS fallback)
-    sendCount,         // number (JS fallback)
+    lastSentAt,        // Date | null (JS uploads)
+    sendCount,         // number (acknowledged JS batches)
     startShift,        // (shift: ShiftAssignment) => Promise<void>
     endShift,          // () => Promise<void>
   } = useLocationTrackingContext();

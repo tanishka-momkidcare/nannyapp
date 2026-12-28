@@ -1,7 +1,10 @@
-import React, {createContext, useContext, useEffect, useState} from 'react';
+import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {DeviceEventEmitter} from 'react-native';
-import {logoutVendor} from '../services/authApi';
+import {DeviceEventEmitter, NativeModules, Platform} from 'react-native';
+import {fetchVendorHome, logoutVendor} from '../services/authApi';
+import {resolveProfileImage} from '../services/profileImage';
+import type {NativeLocationModule} from '../services/location/types';
+import {addJobLocation} from '../services/jobLocationApi';
 import {ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, FORCE_SIGN_OUT_EVENT} from '../services/Axios';
 
 type AuthContextType = {
@@ -13,9 +16,12 @@ type AuthContextType = {
   vendorId: string | null;
   vendorMobile: string | null;
   vendorName: string | null;
+  profileImageUrl: string | null;
+  loadVendorHome: typeof fetchVendorHome;
   vendorLocation: string | null;
   signIn: (accessToken: string, refreshToken: string, vendorId: string, mobile: string, name?: string, location?: string) => Promise<void>;
   updateVendorLocation: (location: string) => Promise<void>;
+  saveJobLocation: (address: string, latitude: number, longitude: number) => Promise<void>;
   setHasLocationPermission: (val: boolean) => Promise<void>;
   setHasJobLocation: (val: boolean) => Promise<void>;
   signOut: () => Promise<void>;
@@ -31,9 +37,12 @@ const AuthContext = createContext<AuthContextType>({
   vendorId: null,
   vendorMobile: null,
   vendorName: null,
+  profileImageUrl: null,
+  loadVendorHome: fetchVendorHome,
   vendorLocation: null,
   signIn: async () => {},
   updateVendorLocation: async () => {},
+  saveJobLocation: async () => {},
   setHasLocationPermission: async () => {},
   setHasJobLocation: async () => {},
   signOut: async () => {},
@@ -57,6 +66,9 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   const [vendorId, setVendorId] = useState<string | null>(null);
   const [vendorMobile, setVendorMobile] = useState<string | null>(null);
   const [vendorName, setVendorName] = useState<string | null>(null);
+  const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
+  const photo = useRef<{source: string; expiresAt: number} | null>(null);
+  const homeVersion = useRef(0);
   const [vendorLocation, setVendorLocation] = useState<string | null>(null);
   const [hasJobLocation, setHasJobLocationState] = useState(false);
   const [hasLocationPermission, setHasLocationPermissionState] = useState(false);
@@ -65,13 +77,15 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     bootstrapAuth();
   }, []);
 
-  // Force sign-out when Axios refresh token fails
+  // Removing the task destroys the React tree, not the signed-in session.
+  const trackingDisabled = !isLoading && (!isLoggedIn || !vendorId || !hasLocationPermission);
   useEffect(() => {
-    const sub = DeviceEventEmitter.addListener(FORCE_SIGN_OUT_EVENT, () => {
-      void clearLocalState();
-    });
-    return () => sub.remove();
-  }, []);
+    if (Platform.OS !== 'android' || !trackingDisabled) return;
+    const native: NativeLocationModule | undefined = NativeModules.NannyLocationModule;
+    if (!native) return;
+    native.stopForegroundService?.().catch(() => console.warn('[Location] Could not stop service'));
+    native.removeAllGeofences().catch(() => console.warn('[Location] Could not remove shift fences'));
+  }, [trackingDisabled]);
 
   async function bootstrapAuth() {
     try {
@@ -92,11 +106,50 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       setVendorLocation(storedLocation);
       setHasJobLocationState(storedHasJobLoc === 'true');
       setHasLocationPermissionState(storedHasLocPerm === 'true');
-      setHasSeenOnboarding(__DEV__ ? false : onboarding === 'true');
+      setHasSeenOnboarding(onboarding === 'true' || !!accessToken);
+      if (accessToken && onboarding !== 'true') {
+        await AsyncStorage.setItem(STORAGE_KEYS.ONBOARDING, 'true');
+      }
     } finally {
       setIsLoading(false);
     }
   }
+
+  const clearPhoto = useCallback(() => {
+    homeVersion.current++;
+    photo.current = null;
+    setProfileImageUrl(null);
+  }, []);
+
+  const loadVendorHome = useCallback(async () => {
+    const version = ++homeVersion.current;
+    const home = await fetchVendorHome();
+    if (home.vendor.id !== vendorId) throw new Error('Home vendor does not match the signed-in account');
+    if (version !== homeVersion.current) return home;
+    const source = home.vendor.profileImage;
+    if (source === null) {
+      clearPhoto();
+    } else if (typeof source !== 'string' || !source.trim()) {
+      clearPhoto();
+      console.warn('[Profile] Expected vendor.profileImage to be a non-empty string or null');
+    } else if (photo.current?.source !== source || photo.current.expiresAt <= Date.now()) {
+      // Share one in-flight lookup and its signed URL across all three screens.
+      if (photo.current?.source !== source) setProfileImageUrl(null);
+      const request = {source, expiresAt: Infinity};
+      photo.current = request;
+      resolveProfileImage(source).then(image => {
+        if (photo.current !== request) return;
+        request.expiresAt = image.expiresAt;
+        setProfileImageUrl(image.uri);
+      }).catch(() => {
+        if (photo.current !== request) return;
+        photo.current = null;
+        setProfileImageUrl(null);
+        console.warn('[Profile] Could not resolve vendor.profileImage');
+      });
+    }
+    return home;
+  }, [vendorId, clearPhoto]);
 
   async function signIn(accessToken: string, refreshToken: string, newVendorId: string, mobile: string, name?: string, location?: string) {
     const pairs: [string, string][] = [
@@ -104,20 +157,37 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       [REFRESH_TOKEN_KEY, refreshToken],
       [STORAGE_KEYS.VENDOR_ID, newVendorId],
       [STORAGE_KEYS.VENDOR_MOBILE, mobile],
+      [STORAGE_KEYS.ONBOARDING, 'true'],
     ];
     if (name) pairs.push([STORAGE_KEYS.VENDOR_NAME, name]);
     if (location) pairs.push([STORAGE_KEYS.VENDOR_LOCATION, location]);
     await AsyncStorage.multiSet(pairs);
+    clearPhoto();
     setVendorId(newVendorId);
     setVendorMobile(mobile);
     setVendorName(name || null);
     setVendorLocation(location || null);
+    setHasSeenOnboarding(true);
     setIsLoggedIn(true);
   }
 
-  async function updateVendorLocation(location: string) {
+  const updateVendorLocation = useCallback(async (location: string) => {
     await AsyncStorage.setItem(STORAGE_KEYS.VENDOR_LOCATION, location);
     setVendorLocation(location);
+  }, []);
+
+  async function saveJobLocation(address: string, latitude: number, longitude: number) {
+    if (!vendorId || !address.trim() || !Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+        !Number.isFinite(longitude) || Math.abs(longitude) > 180) {
+      throw new Error('A signed-in vendor and valid job location are required');
+    }
+    await addJobLocation({vendorId, latitude, longitude, address, locationType: 'HOME'});
+    await AsyncStorage.multiSet([
+      [STORAGE_KEYS.VENDOR_LOCATION, address],
+      [STORAGE_KEYS.HAS_JOB_LOCATION, 'true'],
+    ]);
+    setVendorLocation(address);
+    setHasJobLocationState(true);
   }
 
   async function setHasJobLocation(val: boolean) {
@@ -125,10 +195,10 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     setHasJobLocationState(val);
   }
 
-  async function setHasLocationPermission(val: boolean) {
+  const setHasLocationPermission = useCallback(async (val: boolean) => {
     await AsyncStorage.setItem(STORAGE_KEYS.HAS_LOCATION_PERMISSION, val ? 'true' : 'false');
     setHasLocationPermissionState(val);
-  }
+  }, []);
 
   async function signOut() {
     const refreshToken = await AsyncStorage.getItem(REFRESH_TOKEN_KEY);
@@ -138,7 +208,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     await clearLocalState();
   }
 
-  async function clearLocalState() {
+  const clearLocalState = useCallback(async () => {
     await AsyncStorage.multiRemove([
       ACCESS_TOKEN_KEY,
       REFRESH_TOKEN_KEY,
@@ -149,6 +219,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       STORAGE_KEYS.HAS_LOCATION_PERMISSION,
       STORAGE_KEYS.HAS_JOB_LOCATION,
     ]);
+    clearPhoto();
     setVendorId(null);
     setVendorMobile(null);
     setVendorName(null);
@@ -156,7 +227,14 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     setHasJobLocationState(false);
     setHasLocationPermissionState(false);
     setIsLoggedIn(false);
-  }
+  }, [clearPhoto]);
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(FORCE_SIGN_OUT_EVENT, () => {
+      void clearLocalState();
+    });
+    return () => sub.remove();
+  }, [clearLocalState]);
 
   async function completeOnboarding() {
     await AsyncStorage.setItem(STORAGE_KEYS.ONBOARDING, 'true');
@@ -174,9 +252,12 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         vendorId,
         vendorMobile,
         vendorName,
+        profileImageUrl,
+        loadVendorHome,
         vendorLocation,
         signIn,
         updateVendorLocation,
+        saveJobLocation,
         setHasLocationPermission,
         setHasJobLocation,
         signOut,

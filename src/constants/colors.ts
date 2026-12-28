@@ -170,4 +170,4 @@ export const Colors = {
   },
 };
 
-export type ThemeColors = typeof Colors.light;
+export type ThemeColors = typeof Colors.light | typeof Colors.dark;

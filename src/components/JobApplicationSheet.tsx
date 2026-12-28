@@ -454,8 +454,6 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
       ...(startTime ? { preferredWorkStartDate: getPreferredStartDate(startTime) } : {}),
     };
 
-    if (__DEV__) console.log('[JobSheet] SUBMIT payload', JSON.stringify(payload, null, 2));
-
     setSubmitting(true);
     try {
       const result = await submitJobApplication(payload);
@@ -466,7 +464,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
     } finally {
       setSubmitting(false);
     }
-  }, [form, answers, shouldShow, jobCategory, hoursType, vendorName, vendorMobile, getPreferredStartDate]);
+  }, [form, answers, shouldShow, jobCategory, hoursType, vendorName, vendorMobile, vendorAddress, getPreferredStartDate]);
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
