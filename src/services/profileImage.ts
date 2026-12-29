@@ -1,5 +1,5 @@
 import axios from 'axios';
-import {config} from '../constants/config';
+import {config2} from '../constants/config';
 import {OFFICE} from '../content/about';
 
 type ProfileImage = {uri: string; expiresAt: number};
@@ -21,7 +21,7 @@ export async function resolveProfileImage(source: string): Promise<ProfileImage>
   // VMS signs the decoded blob key, not its container or a previous SAS query.
   // Use the plain client so the mobile bearer token stays on the mobile API.
   const {data} = await axios.get<{url?: {url?: string; expiresAt?: string}}>(
-    `${config.VMS_API_HOST}/api/media/signed-url`,
+    `${config2.VMS_API_HOST}/api/media/signed-url`,
     {params: {path: blob ? decodeURIComponent(blob[1]) : path}, timeout: 10_000},
   );
   const signed = data?.url;

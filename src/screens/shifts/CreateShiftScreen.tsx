@@ -31,7 +31,7 @@ import {useAuth, useTheme} from '../../context';
 import {ScreenHeader} from '../../components/ScreenHeader';
 import {Button} from '../../components/Button';
 import {useLocationTrackingContext} from '../../context/LocationTrackingContext';
-import {GOOGLE_MAPS_API_KEY, reverseGeocode, config} from '../../constants/config';
+import {GOOGLE_MAPS_API_KEY, reverseGeocode, config1} from '../../constants/config';
 import {FontSizes, Spacing, scaleLineHeight} from '../../constants';
 import Axios from '../../services/Axios';
 import {addJobLocation} from '../../services/jobLocationApi';
@@ -146,7 +146,7 @@ export function CreateShiftScreen() {
         locationType: 'HOME',
       });
 
-      const {data} = await Axios.post(`${config.API_HOST}/api/v1/location/shifts`, {
+      const {data} = await Axios.post(`${config1.API_HOST}/api/v1/location/shifts`, {
         nannyId: vendorId,
         clientLatitude: selectedLocation.latitude,
         clientLongitude: selectedLocation.longitude,

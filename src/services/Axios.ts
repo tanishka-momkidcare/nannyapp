@@ -1,7 +1,7 @@
 import axios, {AxiosError, InternalAxiosRequestConfig} from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {DeviceEventEmitter} from 'react-native';
-import {config} from '../constants/config';
+import {config1} from '../constants/config';
 
 export const ACCESS_TOKEN_KEY = '@nannyapp_access_token';
 export const REFRESH_TOKEN_KEY = '@nannyapp_refresh_token';
@@ -80,7 +80,7 @@ Axios.interceptors.response.use(
         if (!storedRefresh) throw new Error('No refresh token');
 
         const {data} = await axios.post(
-          `${config.API_HOST}/api/v1/vendor/auth/refresh`,
+          `${config1.API_HOST}/api/v1/vendor/auth/refresh`,
           {refreshToken: storedRefresh},
           {headers: {'Content-Type': 'application/json'}},
         );

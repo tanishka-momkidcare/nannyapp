@@ -13,7 +13,7 @@ let mockVendor = 'one';
 jest.mock('../src/context/AuthContext', () => ({
   useAuth: () => ({vendorId: mockVendor, hasLocationPermission: mockPermission}),
 }));
-jest.mock('../src/constants/config', () => ({config: {API_HOST: 'https://example.test'}}));
+jest.mock('../src/constants/config', () => ({config1: {API_HOST: 'https://example.test'}}));
 jest.mock('../src/services/Axios', () => ({
   ACCESS_TOKEN_KEY: 'access', ACCESS_TOKEN_REFRESHED: 'new-token',
 }));

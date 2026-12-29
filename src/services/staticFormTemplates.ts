@@ -1,8 +1,8 @@
 /**
  * Static job application form templates.
  *
- * The hours and category forms mirror the job-application API. MBM is
- * display-only until the backend supports submitting that kind of work.
+ * The hours and category forms mirror the job-application API. MBM is a
+ * per-visit preview; its selections reset on open and are never submitted.
  *
  * Location question logic:
  *  - Delhi NCR + 10h  → no location question
@@ -99,12 +99,85 @@ function startTimeQuestion(order: number): FormQuestion {
   };
 }
 
-export const MBM_FORM: Pick<FormTemplateResponse, 'subtitle' | 'questions'> = {
+export const MBM_FORM: Pick<FormTemplateResponse, 'subtitle' | 'questions'> & {
+  initialAnswers: Record<string, string>;
+} = {
   subtitle: {
     hi: 'माँ-शिशु मालिश के लिए अभी आवेदन जमा नहीं किया जा सकता।',
     en: 'Applications for mother and baby massage are not available yet.',
   },
-  questions: [startTimeQuestion(1)],
+  questions: [
+    {
+      id: 'massage_type',
+      question: {hi: 'आप कौन सी मालिश कर सकती हैं?', en: 'Which massages can you provide?'},
+      type: 'single-select',
+      required: true,
+      order: 1,
+      options: [
+        {id: 'mother', label: 'माँ की मालिश'},
+        {id: 'baby', label: 'शिशु की मालिश'},
+        {id: 'both', label: 'माँ और शिशु दोनों की'},
+      ],
+    },
+    {
+      id: 'massage_experience',
+      question: {hi: 'मालिश का कितना अनुभव है?', en: 'How much massage experience do you have?'},
+      type: 'single-select',
+      required: true,
+      order: 2,
+      options: [
+        {id: 'new', label: 'नई हूँ, सीखना है'},
+        {id: 'under-1-year', label: '1 साल से कम'},
+        {id: '1-3-years', label: '1–3 साल'},
+        {id: 'over-3-years', label: '3 साल से ज़्यादा'},
+      ],
+    },
+    {
+      id: 'visit_time',
+      question: {hi: 'आप दिन में किस समय विज़िट कर सकती हैं?', en: 'What time of day can you visit?'},
+      type: 'single-select',
+      required: true,
+      order: 3,
+      options: [
+        {id: 'morning', label: 'सुबह'},
+        {id: 'afternoon', label: 'दोपहर'},
+        {id: 'evening', label: 'शाम'},
+        {id: 'anytime', label: 'कभी भी'},
+      ],
+    },
+    {
+      id: 'daily_homes',
+      question: {hi: 'आप एक दिन में कितने घर जा सकती हैं?', en: 'How many homes can you visit in a day?'},
+      type: 'single-select',
+      required: true,
+      order: 4,
+      options: [
+        {id: '1-2', label: '1–2 घर'},
+        {id: '3-4', label: '3–4 घर'},
+        {id: '5-plus', label: '5 या ज़्यादा'},
+      ],
+    },
+    startTimeQuestion(5),
+    {
+      id: 'work_location',
+      question: {hi: 'आप कहाँ काम करना चाहती हैं?', en: 'Where do you want to work?'},
+      type: 'single-select',
+      required: true,
+      order: 6,
+      options: [
+        {id: 'delhi-ncr', label: 'दिल्ली NCR'},
+        {id: 'outside-ncr', label: 'दिल्ली NCR के बाहर'},
+      ],
+    },
+  ],
+  initialAnswers: {
+    massage_type: 'both',
+    massage_experience: '1-3-years',
+    visit_time: 'morning',
+    daily_homes: '1-2',
+    start_time: '1-week',
+    work_location: 'delhi-ncr',
+  },
 };
 
 function getLocationOptions(

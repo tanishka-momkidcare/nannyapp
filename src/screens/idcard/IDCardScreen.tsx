@@ -1,13 +1,12 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, Alert, Image, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Alert, Image, Linking, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {captureRef} from 'react-native-view-shot';
 import {useIsFocused} from '@react-navigation/native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import {BlurEllipse} from '../../components/BlurEllipse';
 import {MKCLogoIconBlue} from '../../assets/images/MKCLogoIconBlue';
 import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
-import {ScreenHeader} from '../../components/ScreenHeader';
 import {Glyph} from '../../components/Glyph';
 import {EmptyState} from '../../components/EmptyState';
 import {SupportBanner} from '../../components/SupportBanner';
@@ -171,6 +170,7 @@ export function IDCardScreen() {
 function DigitalIdScreen() {
   const {signOut} = useAuth();
   const {colors, isDark} = useTheme();
+  const insets = useSafeAreaInsets();
   const muted = isDark ? colors.textSecondary : colors.textMuted;
   const [data, setData] = useState<DigitalId | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -236,18 +236,18 @@ function DigitalIdScreen() {
 
   if (!focused) return null;
   const panel = [styles.panel, {backgroundColor: colors.card}];
+  const unavailable = error?.status === 403 || error instanceof IdNotGeneratedError;
 
   return (
-    <View style={[styles.flex, {backgroundColor: colors.background}]}>
-      <SafeAreaView edges={['top']} style={{backgroundColor: colors.background}}>
-        {/* A bottom tab, so there is nothing to go back to. */}
-        <ScreenHeader title="आईडी कार्ड" back={false} />
-      </SafeAreaView>
+    <SafeAreaView edges={unavailable ? [] : ['top']} style={[styles.flex, {backgroundColor: colors.background}]}>
+      {unavailable && (
+        <StatusBar translucent backgroundColor="transparent" barStyle={isDark ? 'light-content' : 'dark-content'} />
+      )}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         {/* The same soft colours and shapes as the Home screen, scrolling with the card. */}
         <LinearGradient
           colors={isDark ? [colors.background, colors.background] : ['#EEF4FF', '#F4F4FB', '#FCF0EE']}
-          style={styles.content}>
+          style={[styles.content, unavailable && {paddingTop: Spacing.md + insets.top}]}>
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop]}>
             <BlurEllipse width={scaleFont(320)} height={scaleFont(190)} opacity={isDark ? 0.08 : 0.45} style={styles.glow} />
             <MKCLogoIconBlue width={scaleFont(120)} height={scaleFont(120)} style={styles.mark} />
@@ -343,7 +343,7 @@ function DigitalIdScreen() {
         )}
         </LinearGradient>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -351,7 +351,6 @@ const PHOTO = scaleFont(110);
 
 const styles = StyleSheet.create({
   flex: {flex: 1, minWidth: 0},
-  // Keeps the glow out of the white header.
   backdrop: {overflow: 'hidden'},
   glow: {position: 'absolute', top: -scaleFont(60), left: -scaleFont(90)},
   mark: {position: 'absolute', left: -scaleFont(64), top: Spacing.lg},

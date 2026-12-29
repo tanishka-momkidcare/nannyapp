@@ -17,12 +17,11 @@ import {Button} from '../../components/Button';
 import {EmptyState} from '../../components/EmptyState';
 import {useAuth} from '../../context/AuthContext';
 import {Spacing, Typography, scaleFont} from '../../constants';
-import {config} from '../../constants/config';
+import {config3} from '../../constants/config';
 import type {AppStackParamList} from '../../navigation/types';
 
 // The top colour of the chatbot's header, carried up behind the status bar.
 const CHAT_BLUE = '#035BFC';
-const CHAT_ORIGIN = 'https://vms.momkidcare.com/';
 
 /**
  * Runs inside the chatbot page. It adds a back button to its header, fills in the
@@ -114,7 +113,7 @@ export function ChatScreen() {
         <KeyboardAvoidingView behavior="padding" style={styles.flex}>
           <WebView
             key={attempt}
-            source={{uri: config.CHAT_URL}}
+            source={{uri: config3.CHAT_URL}}
             injectedJavaScript={script}
             onMessage={onMessage}
             domStorageEnabled
@@ -125,14 +124,14 @@ export function ChatScreen() {
               </View>
             )}
             onShouldStartLoadWithRequest={({url}) => {
-              if (url.startsWith(CHAT_ORIGIN) || !/^(https?|tel|mailto|whatsapp):/.test(url)) return true;
+              if (url.startsWith(config3.CHAT_ORIGIN) || !/^(https?|tel|mailto|whatsapp):/.test(url)) return true;
               openLink(url);
               return false;
             }}
             onOpenWindow={({nativeEvent}) => openLink(nativeEvent.targetUrl)}
             onError={() => setFailed(true)}
             onHttpError={({nativeEvent}) => {
-              if (nativeEvent.url === config.CHAT_URL) setFailed(true);
+              if (nativeEvent.url === config3.CHAT_URL) setFailed(true);
             }}
           />
         </KeyboardAvoidingView>

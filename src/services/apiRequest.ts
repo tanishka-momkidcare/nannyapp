@@ -1,6 +1,6 @@
 import axios, {type AxiosRequestConfig} from 'axios';
 import Axios from './Axios';
-import {config} from '../constants/config';
+import {config1} from '../constants/config';
 
 export type ApiBody = {success: boolean; message?: string; data?: unknown; meta?: unknown};
 
@@ -14,7 +14,7 @@ export class ApiError extends Error {
 /** Calls a vendor API and returns the body of a successful response. */
 export async function apiRequest(path: string, options: AxiosRequestConfig = {}): Promise<ApiBody> {
   try {
-    const {data} = await Axios.request<ApiBody>({...options, url: `${config.API_HOST}/api/v1/vendor${path}`});
+    const {data} = await Axios.request<ApiBody>({...options, url: `${config1.API_HOST}/api/v1/vendor${path}`});
     if (!data?.success) throw new ApiError(data?.message || 'Request failed');
     return data;
   } catch (error) {

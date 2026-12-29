@@ -125,11 +125,12 @@ function CheckIcon({ color }: { color: string }) {
 
 interface QuestionFieldProps {
   question: FormQuestion;
+  isMbm: boolean;
   value: string | string[] | undefined;
   onChange: (value: string | string[]) => void;
 }
 
-function QuestionField({ question, value, onChange }: QuestionFieldProps) {
+function QuestionField({ question, isMbm, value, onChange }: QuestionFieldProps) {
   const { colors, isDark } = useTheme();
   const optionColor = isDark ? colors.text : QUESTION_TEXT;
   const selected = value;
@@ -149,7 +150,7 @@ function QuestionField({ question, value, onChange }: QuestionFieldProps) {
                 key={opt.id}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected }}
-                style={s.radioRow}
+                style={[s.radioRow, isMbm && s.mbmRadioRow]}
                 activeOpacity={0.75}
                 onPress={() => onChange(opt.id)}>
                 <View
@@ -157,8 +158,11 @@ function QuestionField({ question, value, onChange }: QuestionFieldProps) {
                     s.radioCircle,
                     isDark && { borderColor: colors.textSecondary },
                     isSelected && { borderColor: colors.primary },
+                    isMbm && isSelected && { backgroundColor: colors.primary },
                   ]}>
-                  {isSelected && <View style={[s.radioDot, { backgroundColor: colors.primary }]} />}
+                  {isSelected && (isMbm
+                    ? <CheckIcon color="#fff" />
+                    : <View style={[s.radioDot, { backgroundColor: colors.primary }]} />)}
                 </View>
                 <Text style={[s.radioLabel, isDark && { color: colors.text }]}>
                   {opt.label}
@@ -323,7 +327,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
       backdropAnim.setValue(0);
       ReactNativeHapticFeedback.trigger('contextClick');
       setStep('form');
-      setAnswers({});
+      setAnswers(formOnly ? MBM_FORM.initialAnswers : {});
       setSubmitResult(null);
       setLoadError(null);
       Animated.parallel([
@@ -581,7 +585,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                         .map((q, idx, arr) => (
                           <React.Fragment key={`${q.id}-${idx}`}>
                             <View style={s.questionBlock}>
-                              <Text style={q.type === 'single-select' ? radioQuestionStyle : questionStyle}>
+                              <Text style={q.type === 'single-select' && !formOnly ? radioQuestionStyle : questionStyle}>
                                 {q.question.hi}
                                 {q.required && (
                                   <Text style={{ color: colors.danger }}> *</Text>
@@ -589,6 +593,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                               </Text>
                               <QuestionField
                                 question={q}
+                                isMbm={formOnly}
                                 value={answers[q.id]}
                                 onChange={v => handleAnswer(q.id, v)}
                               />
@@ -758,6 +763,11 @@ const s = StyleSheet.create({
     paddingEnd: Spacing.sm,
     paddingVertical: Spacing.xs,
     gap: 12,
+  },
+  mbmRadioRow: {
+    flexBasis: '50%',
+    flexGrow: 0,
+    gap: Spacing.sm,
   },
   radioCircle: {
     width: 22,

@@ -3,7 +3,7 @@ import {Alert, Linking, Switch, Text, TextInput, TouchableOpacity} from 'react-n
 import ReactTestRenderer from 'react-test-renderer';
 import Axios from '../src/services/Axios';
 import {pickProofFile} from '../src/services/pickProofFile';
-import {config} from '../src/constants/config';
+import {config1} from '../src/constants/config';
 import {BankAccountScreen} from '../src/screens/profile/BankAccountScreen';
 import {ReferEarnScreen} from '../src/screens/profile/ReferEarnScreen';
 import {InsuranceScreen} from '../src/screens/about/InsuranceScreen';
@@ -13,7 +13,7 @@ jest.mock('../src/services/Axios', () => ({request: jest.fn()}));
 jest.mock('../src/services/pickProofFile', () => ({pickProofFile: jest.fn()}));
 jest.mock('../src/services/savePassbook', () => ({savePassbook: jest.fn()}));
 jest.mock('react-native-config', () => ({}));
-jest.mock('../src/constants/config', () => ({config: {API_HOST: 'https://vendor.test'}}));
+jest.mock('../src/constants/config', () => ({config1: {API_HOST: 'https://vendor.test'}}));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({goBack: jest.fn(), popTo: jest.fn()}),
   usePreventRemove: jest.fn(),
@@ -93,7 +93,7 @@ beforeEach(() => {
 afterEach(async () => {
   jest.restoreAllMocks();
   await act(async () => renderer.unmount());
-  config.API_HOST = 'https://vendor.test';
+  config1.API_HOST = 'https://vendor.test';
   request.mockReset();
 });
 
@@ -153,21 +153,14 @@ test('bank cards show bank details, proof actions and the two-account limit', as
   expect(texts()).toContain('बदलाव सेव करें');
 });
 
-test('earnings masks the primary bank and filters without inventing payment amounts', async () => {
-  respond({'GET /bank-accounts': {data: [account]}});
+test('earnings shows the empty screen without requesting bank details', async () => {
   await render(<EarningsScreen />);
-  expect(texts().join(' ')).toContain('xxxx9012');
-  expect(texts().join(' ')).not.toMatch(/0012349012|₹/);
-  const months = renderer.root.findAllByType(TouchableOpacity).filter(node => / \d{4}$/.test(node.props.accessibilityLabel));
-  expect(months).toHaveLength(6);
-  await act(async () => months[0].props.onPress());
-  expect(texts()).toContain(months[0].props.accessibilityLabel);
-  await press('रेफरल बोनस');
-  expect(button('रेफरल बोनस').props.accessibilityState.selected).toBe(true);
-  await press('पूरा हिसाब देखें');
-  expect(button('सभी').props.accessibilityState.selected).toBe(true);
-  expect(texts()).not.toContain(months[0].props.accessibilityLabel);
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(texts()).toEqual([
+    'मेरी कमाई',
+    'अभी कोई डेटा उपलब्ध नहीं है',
+    'जैसे ही आप नई जॉब ज्वाइन करेंगे, आप यहाँ अपनी कमाई का डेटा देख पाएंगे।',
+  ]);
+  expect(request).not.toHaveBeenCalled();
 });
 
 test('insurance opens its own terms and routes claims directly to the insurer', async () => {
@@ -284,7 +277,7 @@ test('an uncertain preference write refreshes instead of repeating the change', 
 });
 
 test('development can load accounts from the configured HTTP host', async () => {
-  config.API_HOST = 'http://192.168.1.35:3000';
+  config1.API_HOST = 'http://192.168.1.35:3000';
   respond({'GET /bank-accounts': {data: [account]}});
   await render(<BankAccountScreen />);
   expect(request.mock.calls[0][0].url).toBe('http://192.168.1.35:3000/api/v1/vendor/bank-accounts');
@@ -292,7 +285,7 @@ test('development can load accounts from the configured HTTP host', async () => 
 });
 
 test('release builds do not request bank data over HTTP', async () => {
-  config.API_HOST = 'http://vendor.test';
+  config1.API_HOST = 'http://vendor.test';
   const originalDev = __DEV__;
   try {
     Object.defineProperty(globalThis, '__DEV__', {value: false, configurable: true});

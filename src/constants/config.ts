@@ -2,14 +2,22 @@ import Config from 'react-native-config';
 
 // ─── API Config ──────────────────────────────────────────────────────────────
 
-export const config = {
-  API_HOST: 'http://192.168.1.35:3000',
+export const config1 = {
+  API_HOST: 'http://192.168.1.67:3000',
+};
+
+export const config2 = {
   VMS_API_HOST: 'https://vmsapi.momkidcare.com',
-  // The website's own support chatbot (vms.momkidcare.com/widget.js), opened inside the app.
+};
+
+const CHAT_HOST = 'https://vms.momkidcare.com';
+
+export const config3 = {
+  CHAT_ORIGIN: `${CHAT_HOST}/`,
   CHAT_URL:
-    'https://vms.momkidcare.com/widget-chat' +
+    `${CHAT_HOST}/widget-chat` +
     '?key=MKC_6581279c25e22a4adc7eb50d' +
-    '&host=https%3A%2F%2Fvms.momkidcare.com' +
+    `&host=${encodeURIComponent(CHAT_HOST)}` +
     '&channelId=69089f0e5d1c0614432b1569',
 };
 

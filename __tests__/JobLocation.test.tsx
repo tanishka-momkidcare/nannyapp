@@ -14,7 +14,7 @@ jest.mock('../src/services/Axios', () => ({
   ACCESS_TOKEN_KEY: 'access', REFRESH_TOKEN_KEY: 'refresh', FORCE_SIGN_OUT_EVENT: 'sign-out',
 }));
 jest.mock('../src/constants/config', () => ({
-  config: {API_HOST: 'https://example.test'}, lookupAddress: jest.fn(async () => 'Area'),
+  config1: {API_HOST: 'https://example.test'}, lookupAddress: jest.fn(async () => 'Area'),
 }));
 jest.mock('../src/context', () => ({
   ...jest.requireActual('../src/context/AuthContext'),

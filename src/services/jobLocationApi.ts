@@ -6,7 +6,7 @@
  */
 
 import Axios from './Axios';
-import {config} from '../constants/config';
+import {config1} from '../constants/config';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -64,7 +64,7 @@ export async function addJobLocation(
   const locations = Array.isArray(params) ? params : [params];
 
   const {data} = await Axios.post<ApiResponse<JobLocation[]>>(
-    `${config.API_HOST}/api/v1/job-location`,
+    `${config1.API_HOST}/api/v1/job-location`,
     {locations},
     {timeout: 20_000},
   );

@@ -1,5 +1,5 @@
 import React from 'react';
-import {Alert, Image, Linking, Text, TouchableOpacity} from 'react-native';
+import {Alert, Image, Linking, StatusBar, Text, TouchableOpacity} from 'react-native';
 import {OFFICE} from '../src/content/about';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {captureRef} from 'react-native-view-shot';
@@ -14,11 +14,14 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({goBack: jest.fn(), navigate: mockNavigate}),
   useIsFocused: () => mockFocused,
 }));
-jest.mock('../src/constants/config', () => ({config: {API_HOST: 'https://example.test'}}));
+jest.mock('../src/constants/config', () => ({config1: {API_HOST: 'https://example.test'}}));
 jest.mock('../src/services/Axios', () => ({request: jest.fn()}));
 jest.mock('react-native-view-shot', () => ({captureRef: jest.fn()}));
 jest.mock('../src/services/savePassbook', () => ({saveBase64: jest.fn()}));
-jest.mock('react-native-safe-area-context', () => ({SafeAreaView: require('react-native').View}));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: require('react-native').View,
+  useSafeAreaInsets: () => ({top: 24, bottom: 0, left: 0, right: 0}),
+}));
 jest.mock('../src/context', () => ({
   useTheme: () => ({colors: {}, isDark: false}),
   useAuth: () => ({vendorId: mockVendor, isLoggedIn: !!mockVendor}),
@@ -69,6 +72,7 @@ test('only focus issues the bodyless GET and each reopen checks eligibility agai
     mockFocused = true;
     await update();
     expect(texts()).toEqual(expect.arrayContaining([`Vendor Id : ${card.mkcId}`, '0900000000', 'Nanny, Japa', 'Available', '—']));
+    expect(texts()).not.toContain('आईडी कार्ड');
     expect(texts()).not.toContain('Current Client');
     mockFocused = false;
     await update();
@@ -81,6 +85,7 @@ test('only focus issues the bodyless GET and each reopen checks eligibility agai
   await update();
   expect(request).toHaveBeenCalledTimes(3);
   expect(texts()).toContain('आईडी कार्ड अभी उपलब्ध नहीं है');
+  expect(renderer.root.findByType(StatusBar).props.backgroundColor).toBe('transparent');
   expect(texts().join(' ')).toContain('Momkidcare के साथ आपकी ऑनबोर्डिंग पूरी होने के बाद');
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
   const buttons = renderer.root.findAllByType(TouchableOpacity);
@@ -182,8 +187,10 @@ test('a missing issued ID is never synthesized and a retry loads the corrected d
   await render();
   expect(download()).toBeUndefined();
   expect(texts()).toContain('आपका डिजिटल आईडी कार्ड अभी नहीं बना है।');
+  expect(renderer.root.findByType(StatusBar).props.translucent).toBe(true);
   respond({...data, card: {...card, serviceStartDate: '2026-01-01'}});
   const retry = renderer.root.findAllByType(TouchableOpacity).find(node => texts(node).includes('दोबारा कोशिश करें'))!;
   await act(async () => retry.props.onPress());
   expect(texts()).toContain('01/01/2026');
+  expect(renderer.root.findAllByType(StatusBar)).toHaveLength(0);
 });

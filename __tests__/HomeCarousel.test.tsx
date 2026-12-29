@@ -248,21 +248,23 @@ test('the fifth job card opens a form-only MBM sheet without disabling regular a
   expect(labels()).toContain('माँ-शिशु मालिश के लिए अभी आवेदन जमा नहीं किया जा सकता।');
   expect(labels()).not.toContain('10 घंटे');
   expect(labels()).not.toContain('24 घंटे');
-  const startTime = sheet.findByProps({
-    accessibilityRole: 'radiogroup',
-    accessibilityLabel: 'आप काम कब से शुरू कर सकती हैं?',
+  const checkedAnswers = () => sheet.findAllByType(TouchableOpacity)
+    .filter(option => option.props.accessibilityState?.checked)
+    .map(textContent);
+  const defaults = ['माँ और शिशु दोनों की', '1–3 साल', 'सुबह', '1–2 घर', '1 हफ्ते में', 'दिल्ली NCR'];
+  expect(checkedAnswers()).toEqual(defaults);
+  const alternatives = ['शिशु की मालिश', 'नई हूँ, सीखना है', 'शाम', '5 या ज़्यादा', 'तुरंत', 'दिल्ली NCR के बाहर'];
+  ReactTestRenderer.act(() => {
+    alternatives.forEach(label => button(label).props.onPress());
   });
-  const checkedTimes = () => startTime.findAllByType(TouchableOpacity)
-    .filter(option => option.props.accessibilityState.checked)
-    .map(option => option.findByType(Text).props.children);
-  ReactTestRenderer.act(() => { button('तुरंत').props.onPress(); });
-  expect(checkedTimes()).toEqual(['तुरंत']);
-  ReactTestRenderer.act(() => { button('1 हफ्ते में').props.onPress(); });
-  expect(checkedTimes()).toEqual(['1 हफ्ते में']);
+  expect(checkedAnswers()).toEqual(alternatives);
   expect(button('आवेदन जमा करें').props.disabled).toBe(true);
   await ReactTestRenderer.act(async () => { await button('आवेदन जमा करें').props.onPress(); });
   expect(submitJobApplication).not.toHaveBeenCalled();
 
+  ReactTestRenderer.act(() => { sheet.props.onClose(); });
+  ReactTestRenderer.act(() => { cards[4].props.onPress(); });
+  expect(checkedAnswers()).toEqual(defaults);
   ReactTestRenderer.act(() => { sheet.props.onClose(); });
   ReactTestRenderer.act(() => { cards[1].props.onPress(); });
   expect(sheet.props.jobCategory.categoryKey).toBe('nanny');

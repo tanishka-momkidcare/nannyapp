@@ -7,7 +7,7 @@
  */
 
 import Axios from './Axios';
-import {config} from '../constants/config';
+import {config1} from '../constants/config';
 
 // ─── Vendor Home ─────────────────────────────────────────────────────────────
 
@@ -55,7 +55,7 @@ interface VerifyOtpResponse {
 
 async function request<T>(path: string, body: Record<string, unknown>): Promise<ApiResponse<T>> {
   try {
-    const { data } = await Axios.post<ApiResponse<T>>(`${config.API_HOST}${path}`, body);
+    const { data } = await Axios.post<ApiResponse<T>>(`${config1.API_HOST}${path}`, body);
 
     if (!data.success) {
       throw new Error(data.message || 'API error');
@@ -95,7 +95,7 @@ export async function verifyOtp(
 
 export async function fetchVendorHome(): Promise<VendorHomeData> {
   const { data } = await Axios.get<ApiResponse<VendorHomeData>>(
-    `${config.API_HOST}/api/v1/vendor/home`,
+    `${config1.API_HOST}/api/v1/vendor/home`,
   );
 
   if (!data.success || !data.data) {
@@ -110,7 +110,7 @@ export async function fetchVendorHome(): Promise<VendorHomeData> {
 /** Invalidate the refresh token on the server (single device). */
 export async function logoutVendor(refreshToken: string): Promise<void> {
   try {
-    await Axios.post(`${config.API_HOST}/api/v1/vendor/auth/logout`, {refreshToken});
+    await Axios.post(`${config1.API_HOST}/api/v1/vendor/auth/logout`, {refreshToken});
   } catch {
     // Best-effort — always clear local state even if request fails
   }

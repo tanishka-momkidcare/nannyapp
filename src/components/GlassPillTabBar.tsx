@@ -20,7 +20,7 @@ const INDICATOR_INSET = 4;
 const TABS: Record<string, {Icon: React.FC<SvgProps>; label: string}> = {
   Home: {Icon: HomeIcon, label: 'होम'},
   Jobs: {Icon: JobsIcon, label: 'नौकरियां'},
-  IDCard: {Icon: IDCardIcon, label: 'आईडी कार्ड'},
+  IDCard: {Icon: IDCardIcon, label: 'आईडी'},
   Course: {Icon: CourseIcon, label: 'कोर्स'},
   Profile: {Icon: ProfileIcon, label: 'प्रोफाइल'},
 };

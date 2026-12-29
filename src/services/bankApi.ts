@@ -5,7 +5,7 @@
 
 import Axios from './Axios';
 import {ApiError, apiRequest, invalidData, isRecord, requireString} from './apiRequest';
-import {config} from '../constants/config';
+import {config1} from '../constants/config';
 import type {ProofFile} from './pickProofFile';
 
 export type AccountType = 'Saving' | 'Current';
@@ -43,8 +43,8 @@ export type BankDetails = {
 const MULTIPART = {'Content-Type': 'multipart/form-data'};
 
 function bankPath(...segments: string[]) {
-  const devHttp = __DEV__ && /^http:\/\//i.test(config.API_HOST);
-  if (!devHttp && !/^https:\/\//i.test(config.API_HOST)) {
+  const devHttp = __DEV__ && /^http:\/\//i.test(config1.API_HOST);
+  if (!devHttp && !/^https:\/\//i.test(config1.API_HOST)) {
     throw new ApiError('बैंक सेवाओं के लिए सुरक्षित HTTPS कनेक्शन ज़रूरी है।');
   }
   return ['/bank-accounts', ...segments.map(encodeURIComponent)].join('/');
@@ -161,7 +161,7 @@ export async function deletePassbook(accountId: string, fileId: string): Promise
 /** The private file itself; goes through Axios so the token is refreshed when needed. */
 export async function downloadPassbook(accountId: string, fileId: string): Promise<Blob> {
   const path = bankPath(accountId, 'passbook', fileId);
-  const {data} = await Axios.get<Blob>(`${config.API_HOST}/api/v1/vendor${path}`, {
+  const {data} = await Axios.get<Blob>(`${config1.API_HOST}/api/v1/vendor${path}`, {
     responseType: 'blob',
   });
   return data;

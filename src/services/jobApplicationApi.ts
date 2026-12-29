@@ -7,7 +7,7 @@
  */
 
 import Axios from './Axios';
-import {config} from '../constants/config';
+import {config1} from '../constants/config';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -81,7 +81,7 @@ export async function submitJobApplication(
   payload: JobApplicationPayload,
 ): Promise<SubmitApplicationResponse> {
   const {data} = await Axios.post<ApiResponse<SubmitApplicationResponse>>(
-    `${config.API_HOST}/api/v1/vendor/job-application/submit`,
+    `${config1.API_HOST}/api/v1/vendor/job-application/submit`,
     payload,
   );
 

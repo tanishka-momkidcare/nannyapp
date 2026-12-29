@@ -5,7 +5,7 @@ import Svg, {Path} from 'react-native-svg';
 import {useTheme} from '../context';
 import {Typography, scaleFont} from '../constants';
 
-/** The one header for every screen except Home: back arrow and centred title, no shadow. */
+/** Shared detail-screen header. Bottom tabs have no navigation header. */
 export function ScreenHeader({title, right, back = true}: {title: string; right?: React.ReactNode; back?: boolean}) {
   const navigation = useNavigation();
   const {colors, isDark} = useTheme();

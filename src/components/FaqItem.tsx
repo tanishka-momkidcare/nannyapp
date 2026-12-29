@@ -2,7 +2,7 @@ import React, {useEffect, useRef} from 'react';
 import {Animated, Easing, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
 import {useTheme} from '../context';
-import {Spacing, Typography, scaleFont, scaleLineHeight} from '../constants';
+import {Layout, Spacing, Typography, scaleFont, scaleLineHeight} from '../constants';
 import {Collapse} from './Collapse';
 
 export function FaqItem({
@@ -59,18 +59,16 @@ export function FaqItem({
   );
 }
 
-const TEXT_INSET = Spacing.xxl + Spacing.md;
-
 const styles = StyleSheet.create({
   item: {overflow: 'hidden'},
   toggle: {minHeight: 44, paddingTop: Spacing.md, paddingBottom: Spacing.sm},
   chevron: {
     position: 'absolute',
-    right: scaleFont(12),
+    right: Layout.itemGap,
     top: Spacing.md,
     height: scaleLineHeight(20),
     justifyContent: 'center',
   },
-  question: {...Typography.body, fontWeight: '700', paddingRight: TEXT_INSET},
-  answer: {...Typography.notoSubheading5, paddingRight: TEXT_INSET, paddingBottom: Spacing.sm},
+  question: {...Typography.body, fontWeight: '700', paddingRight: Spacing.xxl + Spacing.md},
+  answer: {...Typography.notoSubheading5, paddingRight: Layout.itemGap, paddingBottom: Spacing.sm},
 });

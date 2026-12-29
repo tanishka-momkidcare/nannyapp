@@ -12,14 +12,14 @@
 
 import type { LocationBatch, ShiftAssignment, FraudAlert } from './types';
 import Axios from '../Axios';
-import {config} from '../../constants/config';
+import {config1} from '../../constants/config';
 
 // ─── Location Batch Upload ───────────────────────────────────────────────────
 
 export async function uploadLocationBatch(batch: LocationBatch): Promise<boolean> {
   try {
     const {data} = await Axios.post<{success: boolean}>(
-      `${config.API_HOST}/api/v1/location/batch`, batch, {timeout: 15_000},
+      `${config1.API_HOST}/api/v1/location/batch`, batch, {timeout: 15_000},
     );
     if (data?.success !== true) {
       console.warn('[Location] Batch was not acknowledged by the server');
@@ -38,7 +38,7 @@ export async function fetchActiveShift(
   nannyId: string,
 ): Promise<ShiftAssignment | null> {
   const { data } = await Axios.get<{ shift: ShiftAssignment | null }>(
-    `${config.API_HOST}/api/v1/location/shifts/active`,
+    `${config1.API_HOST}/api/v1/location/shifts/active`,
     { params: { nannyId }, timeout: 15_000 },
   );
   if (data?.shift === undefined) {
@@ -52,5 +52,5 @@ export async function fetchActiveShift(
 export async function reportFraudAlert(
   alert: Omit<FraudAlert, 'id' | 'resolved'>,
 ): Promise<void> {
-  await Axios.post(`${config.API_HOST}/api/v1/location/fraud/alert`, alert);
+  await Axios.post(`${config1.API_HOST}/api/v1/location/fraud/alert`, alert);
 }

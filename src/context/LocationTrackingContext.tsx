@@ -19,7 +19,7 @@ import {
 } from '../services/location';
 import {ACCESS_TOKEN_KEY, ACCESS_TOKEN_REFRESHED} from '../services/Axios';
 import {useAuth} from './AuthContext';
-import {config} from '../constants/config';
+import {config1} from '../constants/config';
 
 const native = NativeModules.NannyLocationModule;
 const androidService = Platform.OS === 'android' && native;
@@ -140,7 +140,7 @@ export function LocationTrackingProvider({children}: {children: React.ReactNode}
       const token = await AsyncStorage.getItem(ACCESS_TOKEN_KEY);
       if (cancelled) return;
       if (!token) throw new Error('Cannot start location service without an access token');
-      await native.saveTrackingConfig(nannyId, config.API_HOST, token);
+      await native.saveTrackingConfig(nannyId, config1.API_HOST, token);
     }
 
     const refreshSub = androidService ? DeviceEventEmitter.addListener(ACCESS_TOKEN_REFRESHED, () => {

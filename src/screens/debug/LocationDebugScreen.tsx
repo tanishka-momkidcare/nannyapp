@@ -25,7 +25,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {ScreenHeader} from '../../components/ScreenHeader';
 import {useAuth, useTheme, useLocationTrackingContext} from '../../context';
 import Axios from '../../services/Axios';
-import {config} from '../../constants/config';
+import {config1} from '../../constants/config';
 import {FontSizes, scaleLineHeight} from '../../constants';
 
 const AUTO_REFRESH_MS = 30_000;
@@ -106,7 +106,7 @@ export function LocationDebugScreen() {
   const fetchAllData = useCallback(async () => {
     // 1. Global counts
     try {
-      const {data} = await Axios.get(`${config.API_HOST}/api/v1/location/test/status`);
+      const {data} = await Axios.get(`${config1.API_HOST}/api/v1/location/test/status`);
       if (data.success) {
         setGlobalCounts(data.counts);
         setServerOk(true);
@@ -118,7 +118,7 @@ export function LocationDebugScreen() {
     // 2. Nanny-specific data
     if (vendorId) {
       try {
-        const {data} = await Axios.get(`${config.API_HOST}/api/v1/location/test/nanny/${vendorId}`);
+        const {data} = await Axios.get(`${config1.API_HOST}/api/v1/location/test/nanny/${vendorId}`);
         if (data.success) {
           setNannyData(data);
         }
@@ -165,7 +165,7 @@ export function LocationDebugScreen() {
       return;
     }
     try {
-      const {data} = await Axios.post(`${config.API_HOST}/api/v1/location/test/seed-shift`, {
+      const {data} = await Axios.post(`${config1.API_HOST}/api/v1/location/test/seed-shift`, {
         nannyId: vendorId,
         clientLatitude: 28.6353,
         clientLongitude: 77.3029,
@@ -188,7 +188,7 @@ export function LocationDebugScreen() {
     }
     try {
       const now = Date.now();
-      const {data} = await Axios.post(`${config.API_HOST}/api/v1/location/batch`, {
+      const {data} = await Axios.post(`${config1.API_HOST}/api/v1/location/batch`, {
         nannyId: vendorId,
         batchTimestamp: now,
         deviceInfo: {platform: Platform.OS, batteryLevel: 80, isCharging: false},
@@ -216,7 +216,7 @@ export function LocationDebugScreen() {
     if (!vendorId) return;
     try {
       const now = Date.now();
-      const {data} = await Axios.post(`${config.API_HOST}/api/v1/location/batch`, {
+      const {data} = await Axios.post(`${config1.API_HOST}/api/v1/location/batch`, {
         nannyId: vendorId,
         batchTimestamp: now,
         deviceInfo: {platform: Platform.OS, batteryLevel: 45, isCharging: false},
@@ -247,7 +247,7 @@ export function LocationDebugScreen() {
     if (!vendorId) return;
     try {
       const now = Date.now();
-      const {data} = await Axios.post(`${config.API_HOST}/api/v1/location/batch`, {
+      const {data} = await Axios.post(`${config1.API_HOST}/api/v1/location/batch`, {
         nannyId: vendorId,
         batchTimestamp: now,
         deviceInfo: {platform: Platform.OS, batteryLevel: 70, isCharging: false},
@@ -314,7 +314,7 @@ export function LocationDebugScreen() {
         <View style={[s.connRow, {backgroundColor: serverOk ? '#052e16' : '#450a0a'}]}>
           <View style={[s.connDot, {backgroundColor: serverOk ? '#22C55E' : '#EF4444'}]} />
           <Text style={s.connText}>
-            {serverOk ? `Connected to ${config.API_HOST}` : `Cannot reach ${config.API_HOST}`}
+            {serverOk ? `Connected to ${config1.API_HOST}` : `Cannot reach ${config1.API_HOST}`}
           </Text>
           {lastRefresh && (
             <Text style={s.connTime}>Updated {lastRefresh.toLocaleTimeString()}</Text>
@@ -539,7 +539,7 @@ export function LocationDebugScreen() {
 
         <Text style={[s.sectionTitle, {color: colors.text}]}>Config</Text>
         <View style={[s.card, {backgroundColor: colors.card}]}>
-          <StatusLine label="API URL" ok={!!config.API_HOST} text={config.API_HOST || 'NOT SET'} />
+          <StatusLine label="API URL" ok={!!config1.API_HOST} text={config1.API_HOST || 'NOT SET'} />
           <StatusLine label="Server" ok={serverOk} text={serverOk ? 'Connected' : 'Offline'} />
           <StatusLine label="Vendor ID" ok={!!vendorId} text={vendorId || 'Not logged in'} />
           <StatusLine label="Auto Refresh" ok={autoRefresh} text={autoRefresh ? '30s' : 'Off'} />

@@ -3,6 +3,8 @@ import {Image, Text, TouchableOpacity} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {ProfileScreen} from '../src/screens/profile/ProfileScreen';
 import {ProfileSettingsScreen} from '../src/screens/profile/ProfileSettingsScreen';
+import {CourseScreen} from '../src/screens/training/CourseScreen';
+import {JobsScreen} from '../src/screens/jobs/JobsScreen';
 
 const mockNavigation = {goBack: jest.fn(), navigate: jest.fn()};
 const mockSignOut = jest.fn();
@@ -100,6 +102,16 @@ test.each([
     press('वापस');
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   }
+});
+
+test.each([
+  ['कोर्स', CourseScreen, 'नए कोर्स जल्द आ रहे हैं!'],
+  ['नौकरियां', JobsScreen, 'नई नौकरियां जल्द आ रही हैं!'],
+] as const)('%s tab shows its announcement without a navigation header', async (title, Screen, heading) => {
+  await renderMenu(<Screen />);
+  expect(labels()).toContain(heading);
+  expect(labels()).not.toContain(title);
+  expect(renderer.root.findAllByProps({accessibilityLabel: 'वापस'})).toHaveLength(0);
 });
 
 test('a vendor photo replaces the initial and a failed image does not leave a blank avatar', async () => {
