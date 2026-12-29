@@ -2,7 +2,7 @@ export type AuthStackParamList = {
   SignIn: undefined;
   SignUp: undefined;
   Terms: undefined;
-  OTPVerification: {phone: string};
+  OTPVerification: {phone: string; termsAccepted: boolean};
 };
 
 export type BottomTabParamList = {

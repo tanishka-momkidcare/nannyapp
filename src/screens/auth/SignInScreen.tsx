@@ -49,7 +49,7 @@ export function SignInScreen({ navigation }: Props) {
     setSending(true);
     try {
       await sendOtp(phone.trim());
-      navigation.navigate('OTPVerification', { phone: phone.trim() });
+      navigation.navigate('OTPVerification', { phone: phone.trim(), termsAccepted: agreed });
     } catch (err: any) {
       Alert.alert('त्रुटि', err.message || 'OTP भेजने में समस्या हुई। कृपया पुनः प्रयास करें।');
     } finally {

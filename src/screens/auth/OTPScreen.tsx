@@ -159,7 +159,7 @@ export function OTPScreen({ route, navigation }: Props) {
         result.refreshToken,
         result.vendor.id,
         result.vendor.mobile,
-        vendorName,
+        {name: vendorName, termsAccepted: route.params.termsAccepted},
       );
     } catch (e: any) {
       setErrorMsg(e.message || 'OTP सत्यापन में समस्या हुई।');

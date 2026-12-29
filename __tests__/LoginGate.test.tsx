@@ -188,9 +188,23 @@ test('welcome is only shown on first launch, not after login, restart or logout'
   expect(await launch()).toBe('AuthStack');
 });
 
+test('terms acceptance survives restart but is never inherited by the next account', async () => {
+  await launch();
+  await ReactTestRenderer.act(async () => auth.signIn('access', 'refresh', 'one', '0000000000', {termsAccepted: true}));
+  expect(auth.termsAccepted).toBe(true);
+  await ReactTestRenderer.act(async () => renderer.unmount());
+  await launch();
+  expect(auth.termsAccepted).toBe(true);
+  await ReactTestRenderer.act(async () => auth.signOut());
+  expect(auth.termsAccepted).toBe(false);
+  await ReactTestRenderer.act(async () => auth.signIn('access', 'refresh', 'two', '1111111111'));
+  expect(auth.termsAccepted).toBe(false);
+});
+
 test('an existing login without an onboarding flag also skips welcome after logout', async () => {
   await AsyncStorage.setItem('access', 'existing');
   expect(await launch()).toBe('AppStack');
+  expect(auth.termsAccepted).toBe(false);
   await ReactTestRenderer.act(async () => auth.signOut());
   await ReactTestRenderer.act(async () => renderer.unmount());
   expect(await launch()).toBe('AuthStack');

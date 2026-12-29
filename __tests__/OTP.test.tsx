@@ -5,8 +5,9 @@ import {Button} from '../src/components/Button';
 import {OTPScreen} from '../src/screens/auth/OTPScreen';
 import {verifyOtp} from '../src/services/authApi';
 
+const mockSignIn = jest.fn();
 jest.mock('../src/context', () => ({
-  useAuth: () => ({signIn: jest.fn()}),
+  useAuth: () => ({signIn: mockSignIn}),
   useTheme: () => ({colors: {}, isDark: false}),
 }));
 jest.mock('../src/services/authApi', () => ({verifyOtp: jest.fn()}));
@@ -30,7 +31,7 @@ beforeEach(async () => {
   type Props = React.ComponentProps<typeof OTPScreen>;
   const navigation: Pick<Props['navigation'], 'goBack'> = {goBack: jest.fn()};
   const props: Props = {
-    route: {key: 'otp', name: 'OTPVerification', params: {phone: '0000000000'}},
+    route: {key: 'otp', name: 'OTPVerification', params: {phone: '0000000000', termsAccepted: true}},
     navigation: navigation as Props['navigation'],
   };
   await act(async () => { renderer = ReactTestRenderer.create(<OTPScreen {...props} />); });
@@ -53,6 +54,18 @@ test('pasting a full code into a later box replaces the whole OTP and preserves 
   expect(verifyOtp).toHaveBeenCalledWith('0000000000', '012345');
   await change(5, '5654321');
   expect(values()).toEqual(['6', '5', '4', '3', '2', '1']);
+});
+
+test('verified login carries the signed-in profile and the terms choice into the session', async () => {
+  jest.mocked(verifyOtp).mockResolvedValueOnce({
+    accessToken: 'access', refreshToken: 'refresh', expiresIn: 600,
+    vendor: {id: 'one', mobile: '0000000000', firstName: 'Asha', lastName: 'Devi'},
+  });
+  await change(0, '123456');
+  await act(async () => renderer.root.findByType(Button).props.onPress());
+  expect(mockSignIn).toHaveBeenCalledWith('access', 'refresh', 'one', '0000000000', {
+    name: 'Asha Devi', termsAccepted: true,
+  });
 });
 
 test('partial paste starts in the selected box and backspace still removes one digit', async () => {

@@ -24,12 +24,15 @@ import type {AppStackParamList} from '../../navigation/types';
 const CHAT_BLUE = '#035BFC';
 
 /**
- * Runs inside the chatbot page. It adds a back button to its header, fills in the
- * logged-in nanny's name and number, and passes call taps to the app.
+ * The widget owns topic selection, message editing and submission. Only its
+ * first-contact form needs the signed-in profile and confirmed app terms.
  */
-function pageScript(name: string, mobile: string) {
+function pageScript(name: string, mobile: string, termsAccepted: boolean) {
   return `(function () {
+  if (location.href !== ${JSON.stringify(config3.CHAT_URL)}) return;
   var owner = ${JSON.stringify(mobile)};
+  var profileName = ${JSON.stringify(name.trim())};
+  var phone = owner.trim().replace(/^\\+91\\s*/, '');
   var saved = localStorage.getItem('mkc_app_owner');
   if (saved !== owner) {
     // Never show one nanny's chat to the next person who logs in on this phone.
@@ -43,12 +46,52 @@ function pageScript(name: string, mobile: string) {
   window.addEventListener('message', function (event) {
     if (event.data && event.data.type === 'MKC_PHONE_CALL') tell(event.data);
   });
-  var filled = new WeakSet();
+  var prepared = new WeakSet();
   function fill(input, value) {
-    if (!input || !value || filled.has(input)) return;
-    filled.add(input);
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new Event('input', {bubbles: true}));
+  }
+  function prepareMessage() {
+    var mobileInput = document.querySelector('form input[type="tel"][required]');
+    var form = mobileInput && mobileInput.form;
+    if (!form || prepared.has(form)) return;
+    var nameInput = form.querySelector('input[type="text"][required]');
+    var message = form.querySelector('textarea');
+    var submit = form.querySelector('button[type="submit"]');
+    if (!nameInput || !message || !submit) return;
+    var nameRow = nameInput.parentElement;
+    var phoneRow = mobileInput.parentElement;
+    if (nameRow.parentElement !== form || phoneRow.parentElement !== form) return;
+    prepared.add(form);
+    var validPhone = /^\\d{10}$/.test(phone);
+    if (profileName) fill(nameInput, profileName);
+    if (validPhone) fill(mobileInput, phone);
+    if (!profileName || !validPhone) return;
+    if (nameInput.value !== profileName || mobileInput.value !== phone ||
+        !nameInput.validity.valid || !mobileInput.validity.valid) return;
+
+    var termsLink = form.querySelector('label a[href="https://momkidcare.com/terms"]');
+    var label = termsLink && termsLink.closest('label');
+    var terms = label && label.querySelector('input[type="checkbox"]');
+    if (${termsAccepted === true} && terms && !terms.disabled) {
+      if (!terms.checked) terms.click();
+      if (terms.checked) label.style.display = 'none';
+    }
+
+    nameRow.style.display = 'none';
+    phoneRow.style.display = 'none';
+    var intro = form.previousElementSibling;
+    if (intro && intro.textContent.includes('कृपया अपना परिचय दें')) {
+      intro.textContent = 'यह संदेश आपके नाम और मोबाइल नंबर के साथ भेजा जाएगा।';
+    }
+    message.required = true;
+    if (submit.textContent.trim() === 'चैट शुरू करें →') submit.textContent = 'संदेश भेजें';
+    form.addEventListener('invalid', function (event) {
+      if (event.target === nameInput || event.target === mobileInput) {
+        nameRow.style.display = '';
+        phoneRow.style.display = '';
+      }
+    }, true);
   }
   function update() {
     var header = document.querySelector('[data-mkc-header]');
@@ -61,8 +104,7 @@ function pageScript(name: string, mobile: string) {
       back.onclick = function (event) { event.stopPropagation(); tell({type: 'MKC_APP_BACK'}); };
       header.insertBefore(back, header.firstChild);
     }
-    fill(document.querySelector('form input[type="tel"]'), owner);
-    fill(document.querySelector('form input[type="text"]:not([placeholder="Search country..."])'), ${JSON.stringify(name)});
+    prepareMessage();
   }
   new MutationObserver(update).observe(document.body, {childList: true, subtree: true});
   update();
@@ -73,10 +115,13 @@ true;`;
 export function ChatScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const insets = useSafeAreaInsets();
-  const {vendorName, vendorMobile} = useAuth();
+  const {vendorName, vendorMobile, termsAccepted} = useAuth();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const script = useMemo(() => pageScript(vendorName ?? '', vendorMobile ?? ''), [vendorName, vendorMobile]);
+  const script = useMemo(
+    () => pageScript(vendorName ?? '', vendorMobile ?? '', termsAccepted),
+    [vendorName, vendorMobile, termsAccepted],
+  );
 
   function onMessage(event: WebViewMessageEvent) {
     const data = JSON.parse(event.nativeEvent.data);

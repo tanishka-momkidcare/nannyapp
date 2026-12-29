@@ -7,6 +7,8 @@ import type {NativeLocationModule} from '../services/location/types';
 import {addJobLocation} from '../services/jobLocationApi';
 import {ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, FORCE_SIGN_OUT_EVENT} from '../services/Axios';
 
+type SignInDetails = {name?: string; location?: string; termsAccepted: boolean};
+
 type AuthContextType = {
   isLoggedIn: boolean;
   isLoading: boolean;
@@ -16,10 +18,11 @@ type AuthContextType = {
   vendorId: string | null;
   vendorMobile: string | null;
   vendorName: string | null;
+  termsAccepted: boolean;
   profileImageUrl: string | null;
   loadVendorHome: typeof fetchVendorHome;
   vendorLocation: string | null;
-  signIn: (accessToken: string, refreshToken: string, vendorId: string, mobile: string, name?: string, location?: string) => Promise<void>;
+  signIn: (accessToken: string, refreshToken: string, vendorId: string, mobile: string, details?: SignInDetails) => Promise<void>;
   updateVendorLocation: (location: string) => Promise<void>;
   saveJobLocation: (address: string, latitude: number, longitude: number) => Promise<void>;
   setHasLocationPermission: (val: boolean) => Promise<void>;
@@ -37,6 +40,7 @@ const AuthContext = createContext<AuthContextType>({
   vendorId: null,
   vendorMobile: null,
   vendorName: null,
+  termsAccepted: false,
   profileImageUrl: null,
   loadVendorHome: fetchVendorHome,
   vendorLocation: null,
@@ -53,6 +57,7 @@ const STORAGE_KEYS = {
   VENDOR_ID: '@nannyapp_vendor_id',
   VENDOR_MOBILE: '@nannyapp_vendor_mobile',
   VENDOR_NAME: '@nannyapp_vendor_name',
+  TERMS_ACCEPTED_BY: '@nannyapp_terms_accepted_by',
   VENDOR_LOCATION: '@nannyapp_vendor_location',
   HAS_LOCATION_PERMISSION: '@nannyapp_has_location_perm',
   HAS_JOB_LOCATION: '@nannyapp_has_job_location',
@@ -66,6 +71,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   const [vendorId, setVendorId] = useState<string | null>(null);
   const [vendorMobile, setVendorMobile] = useState<string | null>(null);
   const [vendorName, setVendorName] = useState<string | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
   const photo = useRef<{source: string; expiresAt: number} | null>(null);
   const homeVersion = useRef(0);
@@ -89,7 +95,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
 
   async function bootstrapAuth() {
     try {
-      const [accessToken, onboarding, storedVendorId, storedMobile, storedName, storedLocation, storedHasJobLoc, storedHasLocPerm] = await Promise.all([
+      const [accessToken, onboarding, storedVendorId, storedMobile, storedName, storedLocation, storedHasJobLoc, storedHasLocPerm, acceptedBy] = await Promise.all([
         AsyncStorage.getItem(ACCESS_TOKEN_KEY),
         AsyncStorage.getItem(STORAGE_KEYS.ONBOARDING),
         AsyncStorage.getItem(STORAGE_KEYS.VENDOR_ID),
@@ -98,11 +104,13 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         AsyncStorage.getItem(STORAGE_KEYS.VENDOR_LOCATION),
         AsyncStorage.getItem(STORAGE_KEYS.HAS_JOB_LOCATION),
         AsyncStorage.getItem(STORAGE_KEYS.HAS_LOCATION_PERMISSION),
+        AsyncStorage.getItem(STORAGE_KEYS.TERMS_ACCEPTED_BY),
       ]);
       setIsLoggedIn(!!accessToken);
       setVendorId(storedVendorId);
       setVendorMobile(storedMobile);
-      setVendorName(storedName);
+      setVendorName(storedName || null);
+      setTermsAccepted(!!accessToken && !!storedVendorId && storedVendorId === acceptedBy);
       setVendorLocation(storedLocation);
       setHasJobLocationState(storedHasJobLoc === 'true');
       setHasLocationPermissionState(storedHasLocPerm === 'true');
@@ -151,22 +159,24 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     return home;
   }, [vendorId, clearPhoto]);
 
-  async function signIn(accessToken: string, refreshToken: string, newVendorId: string, mobile: string, name?: string, location?: string) {
+  async function signIn(accessToken: string, refreshToken: string, newVendorId: string, mobile: string, details?: SignInDetails) {
     const pairs: [string, string][] = [
       [ACCESS_TOKEN_KEY, accessToken],
       [REFRESH_TOKEN_KEY, refreshToken],
       [STORAGE_KEYS.VENDOR_ID, newVendorId],
       [STORAGE_KEYS.VENDOR_MOBILE, mobile],
+      [STORAGE_KEYS.VENDOR_NAME, details?.name ?? ''],
+      [STORAGE_KEYS.TERMS_ACCEPTED_BY, details?.termsAccepted ? newVendorId : ''],
       [STORAGE_KEYS.ONBOARDING, 'true'],
     ];
-    if (name) pairs.push([STORAGE_KEYS.VENDOR_NAME, name]);
-    if (location) pairs.push([STORAGE_KEYS.VENDOR_LOCATION, location]);
+    if (details?.location) pairs.push([STORAGE_KEYS.VENDOR_LOCATION, details.location]);
     await AsyncStorage.multiSet(pairs);
     clearPhoto();
     setVendorId(newVendorId);
     setVendorMobile(mobile);
-    setVendorName(name || null);
-    setVendorLocation(location || null);
+    setVendorName(details?.name || null);
+    setTermsAccepted(details?.termsAccepted === true);
+    setVendorLocation(details?.location || null);
     setHasSeenOnboarding(true);
     setIsLoggedIn(true);
   }
@@ -215,6 +225,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       STORAGE_KEYS.VENDOR_ID,
       STORAGE_KEYS.VENDOR_MOBILE,
       STORAGE_KEYS.VENDOR_NAME,
+      STORAGE_KEYS.TERMS_ACCEPTED_BY,
       STORAGE_KEYS.VENDOR_LOCATION,
       STORAGE_KEYS.HAS_LOCATION_PERMISSION,
       STORAGE_KEYS.HAS_JOB_LOCATION,
@@ -223,6 +234,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     setVendorId(null);
     setVendorMobile(null);
     setVendorName(null);
+    setTermsAccepted(false);
     setVendorLocation(null);
     setHasJobLocationState(false);
     setHasLocationPermissionState(false);
@@ -252,6 +264,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         vendorId,
         vendorMobile,
         vendorName,
+        termsAccepted,
         profileImageUrl,
         loadVendorHome,
         vendorLocation,
