@@ -1,363 +1,233 @@
-/**
- * LocationPermissionScreen (AppStack)
- *
- * Gate screen shown after login when location permission is not yet "Always".
- * Strict flow: only proceeds when ACCESS_BACKGROUND_LOCATION is granted.
- * On Android 11+ the user MUST enable it from Settings — we show clear instructions.
- * AppState listener auto-detects when user returns and re-checks permissions.
- */
-
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {
-  Animated,
-  AppState,
-  Dimensions,
-  Easing,
+  Alert,
   Linking,
   PermissionsAndroid,
   Platform,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import Svg, {Circle, Defs, ClipPath, G, Path} from 'react-native-svg';
+import Svg, {Circle, ClipPath, Defs, Ellipse, G, Path} from 'react-native-svg';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useAuth, useTheme} from '../../context';
-import {FontSizes, BorderRadius, Spacing} from '../../constants';
-import {MKCLogoIconBlue} from '../../assets/images/MKCLogoIconBlue';
-import {LoginScreenMomWithBaby} from '../../assets/images/LoginScreenMomWithBaby';
+import {BorderRadius, Layout, Spacing, Typography, scaleFont} from '../../constants';
+import {useReducedMotion} from '../../hooks/useReducedMotion';
 import {BottomRightDecoration} from '../../components/BottomRightDecoration';
 import {Button} from '../../components/Button';
+import {Enter} from '../../components/Motion';
 import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
+import {LoginScreenMomWithBaby} from '../../assets/images/LoginScreenMomWithBaby';
+import {MKCLogo} from '../../assets/images/MKCLogo';
+import {MKCLogoIconBlue} from '../../assets/images/MKCLogoIconBlue';
+import LogoWhite from '../../assets/mkcLogoWhite.svg';
 
-const {width: SW} = Dimensions.get('window');
-
-type PermState = 'initial' | 'fineOnly' | 'denied';
-
-/* ── Animated map-radar with MKC logo ── */
-const RadarGraphic = React.memo(function RadarGraphic({size}: {size: number}) {
-  const {colors, isDark} = useTheme();
-  const pulse = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.timing(pulse, {
-        toValue: 1,
-        duration: 2200,
-        easing: Easing.out(Easing.ease),
-        useNativeDriver: true,
-      }),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse]);
-
-  const bg = isDark ? colors.surface : colors.onboardingBackground;
-  const road = colors.decorativeLine;
-
+function LocationIllustration({width}: {width: number}) {
+  const {colors} = useTheme();
+  const map = 'M48 119 121 104 199 119 271 104 304 181 208 203 113 185 16 203Z';
   return (
-    <View style={{width: size, height: size, alignItems: 'center', justifyContent: 'center'}}>
-      <Animated.View
-        style={{
-          position: 'absolute',
-          width: size * 0.65,
-          height: size * 0.65,
-          borderRadius: size * 0.325,
-          borderWidth: 2,
-          borderColor: colors.primary,
-          opacity: pulse.interpolate({inputRange: [0, 1], outputRange: [0.7, 0]}),
-          transform: [{scale: pulse.interpolate({inputRange: [0, 1], outputRange: [0.6, 1.4]})}],
-        }}
-      />
-      <Svg width={size} height={size} viewBox="0 0 100 100">
-        <Defs>
-          <ClipPath id="clip">
-            <Circle cx="50" cy="50" r="50" />
-          </ClipPath>
-        </Defs>
-        <Circle cx="50" cy="50" r="50" fill={bg} />
-        <G clipPath="url(#clip)" stroke={road} strokeWidth="1.2" fill="none">
-          <Path d="M10 20Q30 40 50 10" />
-          <Path d="M-10 50Q40 40 70-10" />
-          <Path d="M20 110Q50 60 110 50" />
-          <Path d="M80 110Q70 60 110 20" />
-          <Path d="M10 80Q40 90 60 110" />
-          <Path d="M-10 30Q30 70 80 90" />
-        </G>
-      </Svg>
-      <View style={{position: 'absolute'}}>
-        <MKCLogoIconBlue width={44} height={44} />
-      </View>
-    </View>
+    <Svg width={width} height={width * 0.68} viewBox="0 0 320 218">
+      <Defs>
+        <ClipPath id="jobAreaMap"><Path d={map} /></ClipPath>
+      </Defs>
+      <Circle cx={160} cy={100} r={94} fill={colors.selectedRow} />
+      <Circle cx={160} cy={100} r={76} stroke={colors.primaryLight} strokeDasharray="3 6" fill="none" />
+      <G fill={colors.primaryLight}>
+        <Path d="M42 128V82h23V60h29v33h19v34ZM210 127V78h22V54h25v35h18v36Z" />
+        <Path d="M32 47h12a12 12 0 0 1 23-3 9 9 0 0 1 12 7H32ZM247 28h9a10 10 0 0 1 19-2 8 8 0 0 1 11 6h-39Z" />
+      </G>
+      <Path d="M72 69h5m5 0h5m-15 9h5m5 0h5m152-14h11m-11 9h11m-11 9h11" stroke={colors.background} strokeWidth={4} />
+      <Path d={map} fill={colors.iconBlue} opacity={0.14} transform="translate(0 6)" />
+      <G clipPath="url(#jobAreaMap)">
+        <Path d={map} fill={colors.primaryLight} />
+        <Path d="M121 104 199 119 208 203 113 185Z" fill={colors.iconBlue} opacity={0.16} />
+        <Path d="M12 158 116 138 204 157 300 134M58 205l29-96m54 91 37-91m46-8 29 96M16 178l94-18 102 19 74-13"
+          stroke={colors.background} strokeWidth={7} fill="none" />
+        <Path d="M79 174c7-35 48 4 59-17s-1-19 22-19" stroke={colors.iconBlue}
+          strokeWidth={3} strokeLinecap="round" strokeDasharray="4 6" fill="none" />
+      </G>
+      <Circle cx={79} cy={174} r={7} fill={colors.primary} stroke={colors.background} strokeWidth={3} />
+      <G stroke={colors.iconBlue} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round">
+        <Path d="M218 106v30h42v-30l-21-17Z" fill={colors.background} />
+        <Path d="M212 110l27-23 27 23" fill="none" strokeWidth={5} />
+        <Path d="M233 136v-16h12v16" fill={colors.primaryLight} />
+      </G>
+      <Ellipse cx={160} cy={138} rx={22} ry={6} fill={colors.primaryDark} opacity={0.22} />
+      <Path d="M160 138c-9-12-43-46-43-75a43 43 0 1 1 86 0c0 29-34 63-43 75Z" fill={colors.primary} />
+      <Circle cx={160} cy={63} r={28} fill={colors.background} />
+      <Path d="M160 79c-5-5-17-12-17-21a9 9 0 0 1 17-4 9 9 0 0 1 17 4c0 9-12 16-17 21Z" fill={colors.primary} />
+    </Svg>
   );
-});
-
-/* ══════════════════════════════════════════════════════════════
-   Helper: check if both fine + background are granted
-   ══════════════════════════════════════════════════════════════ */
-async function checkAllPermissions(): Promise<{fine: boolean; background: boolean}> {
-  if (Platform.OS !== 'android') return {fine: true, background: true};
-  const fine = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
-  if (!fine) return {fine: false, background: false};
-  const apiLevel = Number(Platform.Version);
-  if (apiLevel < 29) return {fine: true, background: true}; // pre-Q: fine = always
-  const background = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION);
-  return {fine, background};
 }
 
-/* ══════════════════════════════════════════════════════════════
-   SCREEN
-   ══════════════════════════════════════════════════════════════ */
 export function LocationPermissionScreen() {
   const {colors, isDark} = useTheme();
-  const {setHasLocationPermission} = useAuth();
+  const {refreshLocationAccess} = useAuth();
+  const {width, height} = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
   const [loading, setLoading] = useState(false);
-  const [permState, setPermState] = useState<PermState>('initial');
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const appStateRef = useRef(AppState.currentState);
-  const checkingRef = useRef(false);
+  const [requestState, setRequestState] = useState<'initial' | 'retry' | 'blocked'>('initial');
+  const needsSettings = requestState === 'blocked';
+  const legacyAndroid = Number(Platform.Version) < 29;
 
-  useEffect(() => {
-    Animated.timing(fadeAnim, {toValue: 1, duration: 500, useNativeDriver: true}).start();
-  }, [fadeAnim]);
-
-  /* Centralised permission check — called on mount + on app-resume */
-  const verifyPermissions = useCallback(async () => {
-    if (checkingRef.current) return;
-    checkingRef.current = true;
-    try {
-      const {fine, background} = await checkAllPermissions();
-      if (fine && background) {
-        await setHasLocationPermission(true); // gate opens → AppStack renders next screen
-      } else if (fine && !background) {
-        setPermState('fineOnly');
-      }
-      // if !fine stay on current state (initial or denied)
-    } finally {
-      checkingRef.current = false;
-    }
-  }, [setHasLocationPermission]);
-
-  /* Check on mount */
-  useEffect(() => {
-    verifyPermissions();
-  }, [verifyPermissions]);
-
-  /* Auto re-check when returning from Settings */
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (next) => {
-      if (appStateRef.current !== 'active' && next === 'active') {
-        verifyPermissions();
-      }
-      appStateRef.current = next;
-    });
-    return () => sub.remove();
-  }, [verifyPermissions]);
-
-  /* ── CTA handler ── */
   const handlePress = useCallback(async () => {
-    // If we already need to go to Settings
-    if (permState === 'fineOnly' || permState === 'denied') {
-      Linking.openSettings();
-      return;
-    }
-
-    if (Platform.OS !== 'android') {
-      await setHasLocationPermission(true);
-      return;
-    }
-
     setLoading(true);
-    const apiLevel = Number(Platform.Version);
-
     try {
-      /* ── Step 1: Request fine location ── */
+      if (needsSettings) {
+        await Linking.openSettings();
+        return;
+      }
       // Android 12+ ignores a fine-only request without coarse location.
       const fine = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
-      const fineResult = apiLevel >= 31
-        ? (await PermissionsAndroid.requestMultiple([
-            fine, PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
-          ]))[fine]
-        : await PermissionsAndroid.request(fine, {
-            title: 'लोकेशन की अनुमति',
-            message: 'लॉग इन रहने पर आपकी लोकेशन शिफ्ट के बाहर और बैकग्राउंड में भी Momkidcare को भेजी जाती है।',
-            buttonPositive: 'अनुमति दें',
-            buttonNegative: 'रद्द करें',
-          });
-
-      if (fineResult !== PermissionsAndroid.RESULTS.GRANTED) {
-        setLoading(false);
-        setPermState(
-          fineResult === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ? 'denied' : 'initial',
-        );
-        return;
-      }
-
-      /* ── Step 2: Background / "Always" permission ── */
-      if (apiLevel < 29) {
-        await setHasLocationPermission(true);
-        setLoading(false);
-        return;
-      }
-      if (apiLevel === 29) {
-        // Android 10: can request background in same flow
-        const bgResult = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION,
-        );
-        setLoading(false);
-        if (bgResult === PermissionsAndroid.RESULTS.GRANTED) {
-          await setHasLocationPermission(true);
-        } else {
-          setPermState('fineOnly');
-        }
-        return;
-      }
-
-      // Android 11+: cannot request background programmatically
-      // Must check if already granted, else send to Settings
-      setLoading(false);
-      const bgGranted = await PermissionsAndroid.check(
-        PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION,
-      );
-      if (bgGranted) {
-        await setHasLocationPermission(true);
+      const coarse = PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION;
+      let result;
+      if (Number(Platform.Version) >= 31) {
+        const grants = await PermissionsAndroid.requestMultiple([fine, coarse]);
+        result = grants[fine] === PermissionsAndroid.RESULTS.GRANTED ? grants[fine] : grants[coarse];
       } else {
-        setPermState('fineOnly');
+        result = await PermissionsAndroid.request(fine, {
+          title: 'लोकेशन की अनुमति (Location access)',
+          message: 'आस-पास काम ढूँढने के लिए लोकेशन की अनुमति दें।\nAllow location access to find work nearby.',
+          buttonPositive: 'अनुमति दें (Allow)',
+          buttonNegative: 'रद्द करें (Cancel)',
+        });
+      }
+
+      if (result === PermissionsAndroid.RESULTS.GRANTED) {
+        await refreshLocationAccess();
+      } else {
+        setRequestState(result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ? 'blocked' : 'retry');
       }
     } catch {
       console.warn('[Location] Permission request failed');
+      if (needsSettings) {
+        Alert.alert(
+          'सेटिंग्स नहीं खुलीं / Could not open Settings',
+          'Momkidcare के आइकन को दबाकर रखें और ऐप की जानकारी (ⓘ) खोलें।\nPress and hold the Momkidcare icon, then tap App info (ⓘ).',
+        );
+      } else {
+        setRequestState('retry');
+      }
+    } finally {
       setLoading(false);
     }
-  }, [permState, setHasLocationPermission]);
+  }, [needsSettings, refreshLocationAccess]);
 
-  /* ── UI text ── */
-  let heading = '';
-  let subtitle = '';
-  let buttonLabel = '';
-  let buttonIcon = '';
-
-  switch (permState) {
-    case 'initial':
-      heading = 'अपने आस-पास के काम देखने\nके लिए लोकेशन Allow करें';
-      subtitle = 'नज़दीकी जॉब्स और शिफ्ट के लिए Momkidcare आपकी लोकेशन लेता है। लॉग इन रहने पर यह शिफ्ट के बाहर और ऐप बंद होने पर भी भेजी जाती है।';
-      buttonLabel = 'Allow करें';
-      buttonIcon = 'location-outline';
-      break;
-    case 'fineOnly':
-      heading = '"हमेशा अनुमति दें" चालू करें';
-      subtitle = 'लॉग इन रहने पर शिफ्ट के बाहर और ऐप बंद होने पर भी आपकी लोकेशन Momkidcare को भेजी जाती है।';
-      buttonLabel = 'सेटिंग्स खोलें';
-      buttonIcon = 'settings-outline';
-      break;
-    case 'denied':
-      heading = 'लोकेशन की अनुमति चालू करें';
-      subtitle = '';
-      buttonLabel = 'सेटिंग्स में जाएं';
-      buttonIcon = 'settings-outline';
-      break;
-  }
+  const buttonLabel = needsSettings ? 'सेटिंग्स खोलें (Open Settings)' : requestState === 'retry' ? 'फिर कोशिश करें (Retry)' : 'अनुमति दें (Allow)';
+  const choiceHi = legacyAndroid ? '“अनुमति दें”' : '“ऐप इस्तेमाल करते समय”';
+  const choiceEn = legacyAndroid ? '“Allow”' : '“While using the app”';
+  const settingsSteps = [
+    'अनुमतियाँ दबाएँ।\nTap Permissions.',
+    'लोकेशन दबाएँ।\nTap Location.',
+    legacyAndroid ? 'लोकेशन चालू करें।\nTurn on Location.' : `${choiceHi} चुनें।\nChoose ${choiceEn}.`,
+    'ऐप में वापस आएँ।\nReturn to the app.',
+  ];
+  const heroWidth = Math.min(width * 0.84, height * 0.4, 350);
+  const logoWidth = scaleFont(98);
+  const logoHeight = scaleFont(43);
 
   return (
     <SafeAreaView style={[st.safe, {backgroundColor: colors.background}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
 
-      <Animated.View style={[st.body, {opacity: fadeAnim}]}>
-        {/* ── Hero ── */}
-        <View style={st.heroSection}>
-          <LoginScreenMomWithBaby width={SW * 0.8} height={SW * 0.62} />
+      <View pointerEvents="none" style={st.brandMark}>
+        <MKCLogoIconBlue width={scaleFont(120)} height={scaleFont(120)} />
+      </View>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[st.body, needsSettings && st.settingsBody]}>
+        <View style={st.brand} accessible accessibilityLabel="Momkidcare">
+          {isDark
+            ? <LogoWhite width={logoWidth} height={logoHeight} />
+            : <MKCLogo width={logoWidth} height={logoHeight} />}
         </View>
-
-        {/* ── Heading ── */}
-        <Text style={[st.heading, {color: colors.text}]}>{heading}</Text>
-        {subtitle ? <Text style={[st.sub, {color: colors.textMuted}]}>{subtitle}</Text> : null}
-
-        {/* ── Instructions / Radar ── */}
-        {permState === 'fineOnly' || permState === 'denied' ? (
-          <View style={[st.instructionCard, {backgroundColor: isDark ? colors.surface : colors.onboardingBackground}]}>
-            <Text style={[st.instructionTitle, {color: colors.text}]}>
-              {permState === 'fineOnly' ? 'सेटिंग्स में ये करें:' : 'लोकेशन चालू करने के लिए:'}
-            </Text>
-            {[
-              {step: '1', text: '"Permissions" (अनुमतियां) पर टैप करें'},
-              {step: '2', text: '"Location" (लोकेशन) पर टैप करें'},
-              {step: '3', text: '"Allow all the time"\n(हमेशा अनुमति दें) चुनें'},
-            ].map(item => (
-              <View key={item.step} style={st.instructionRow}>
-                <View style={[st.stepCircle, {backgroundColor: colors.iconBlue}]}>
-                  <Text style={st.stepNumber}>{item.step}</Text>
-                </View>
-                <Text style={[st.instructionText, {color: colors.textMuted}]}>{item.text}</Text>
-              </View>
-            ))}
-            <View style={st.autoRefreshBadge}>
-              <Ionicons name="refresh-circle-outline" size={16} color={colors.success} />
-              <Text style={[st.autoRefreshText, {color: colors.success}]}>
-                अनुमति देने के बाद ऑटो-रिफ्रेश होगा
-              </Text>
+        {!needsSettings && (
+          <View pointerEvents="none" style={[st.hero, {width: heroWidth, height: heroWidth * 0.91}]}>
+            <LoginScreenMomWithBaby width={heroWidth} height={heroWidth} />
+            <View style={st.map}>
+              <LocationIllustration width={heroWidth * 0.46} />
             </View>
           </View>
-        ) : (
-          <View style={[st.radarCard, {backgroundColor: isDark ? colors.surface : colors.onboardingBackground}]}>
-            <RadarGraphic size={110} />
-          </View>
         )}
+        <View style={[st.intro, !needsSettings && st.heroCopy]}>
+          <View style={st.title} accessibilityRole="header" accessible>
+            <Text style={[Typography.notoHeading1, st.center, {color: colors.textDark}]}>लोकेशन की अनुमति दें</Text>
+            <Text style={[Typography.golosSubheading4, st.center, {color: colors.textBlue}]}>Allow location access</Text>
+          </View>
+          <View accessibilityLiveRegion="polite" style={st.description}>
+            <Text style={[Typography.notoSubheading4, st.center, {color: colors.text}]}>
+              {needsSettings
+                ? 'सेटिंग्स खोलें और ये कदम अपनाएँ।'
+                : requestState === 'retry'
+                  ? `फिर कोशिश करें और ${choiceHi} चुनें।`
+                  : `आस-पास काम ढूँढने के लिए ${choiceHi} चुनें।`}
+            </Text>
+            <Text style={[Typography.body, st.center, {color: colors.textSecondary}]}>
+              {needsSettings
+                ? 'Open Settings and follow these steps.'
+                : requestState === 'retry'
+                  ? `Try again and choose ${choiceEn}.`
+                  : `Choose ${choiceEn} to find work nearby.`}
+            </Text>
+          </View>
+        </View>
 
-        <View style={{flex: 1}} />
-
-        {/* ── CTA ── */}
+        {needsSettings && (
+          <Enter reduceMotion={reduceMotion}>
+            <View style={[st.instructionCard, {backgroundColor: colors.selectedRow}]}>
+              {settingsSteps.map((step, index) => (
+                <View key={step} accessible style={st.instructionRow}>
+                  <View style={[st.stepCircle, {backgroundColor: colors.primary}]}>
+                    <Text style={[Typography.bodyBold, {color: colors.textInverse}]}>{index + 1}</Text>
+                  </View>
+                  <Text style={[Typography.notoSubheading4, st.flex, {color: colors.text}]}>{step}</Text>
+                </View>
+              ))}
+            </View>
+          </Enter>
+        )}
+        {legacyAndroid && (
+          <Text style={[Typography.body, st.center, {color: colors.textSecondary}]}>
+            लॉग इन रहने पर Momkidcare को आपकी लोकेशन मिलती रहती है, ऐप इस्तेमाल न करने पर भी।{'\n'}
+            While signed in, you share your location with Momkidcare even when you're not using the app.
+          </Text>
+        )}
+      </ScrollView>
+      <View style={st.footer}>
         <Button
           label={buttonLabel}
           loading={loading}
-          icon={<Ionicons name={buttonIcon} size={18} color={colors.textInverse} />}
-          style={st.ctaBtn}
+          icon={<Ionicons name={needsSettings ? 'settings-outline' : 'location-outline'} size={18} color={colors.textInverse} />}
           onPress={handlePress}
         />
-      </Animated.View>
+      </View>
 
       <BottomRightDecoration icon={<LoginScreenBottomIcon width={280} height={280} />} />
     </SafeAreaView>
   );
 }
 
-/* ── Styles ── */
 const st = StyleSheet.create({
-  safe: {flex: 1},
-  body: {flex: 1, alignItems: 'center', paddingHorizontal: Spacing.lg},
-
-  heroSection: {alignItems: 'center', justifyContent: 'center', height: SW * 0.72, marginTop: 8},
-
-  heading: {fontSize: FontSizes.h2, fontWeight: '800', textAlign: 'center', marginBottom: 8, lineHeight: 32},
-  sub: {fontSize: FontSizes.caption, textAlign: 'center', lineHeight: 22, marginBottom: 4, paddingHorizontal: 16},
-
-  radarCard: {
-    alignItems: 'center',
-    paddingVertical: 20,
-    paddingHorizontal: 24,
-    borderRadius: BorderRadius.xxl,
-    marginTop: 16,
-    width: '100%',
+  safe: {flex: 1, overflow: 'hidden'},
+  flex: {flex: 1},
+  brandMark: {position: 'absolute', left: -scaleFont(44), top: Spacing.lg},
+  body: {flexGrow: 1, padding: Spacing.lg, gap: Spacing.lg},
+  settingsBody: {justifyContent: 'center'},
+  brand: {alignSelf: 'center'},
+  hero: {alignSelf: 'center', marginTop: 'auto'},
+  map: {position: 'absolute', right: 0, bottom: 0},
+  intro: {gap: Spacing.md},
+  heroCopy: {marginBottom: 'auto'},
+  title: {gap: Spacing.xs},
+  description: {gap: Spacing.sm},
+  center: {textAlign: 'center'},
+  instructionCard: {padding: Spacing.hp, borderRadius: BorderRadius.container, gap: Spacing.md},
+  instructionRow: {flexDirection: 'row', alignItems: 'center', gap: Layout.itemGap},
+  stepCircle: {
+    minWidth: scaleFont(26), minHeight: scaleFont(26), borderRadius: BorderRadius.pill,
+    alignItems: 'center', justifyContent: 'center',
   },
-
-  ctaBtn: {
-    marginBottom: 32,
-  },
-
-  instructionCard: {width: '100%', padding: 20, borderRadius: BorderRadius.xxl, marginTop: 16},
-  instructionTitle: {fontSize: FontSizes.subtitle, fontWeight: '700', marginBottom: 16},
-  instructionRow: {flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 12},
-  stepCircle: {width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center'},
-  stepNumber: {color: '#fff', fontSize: FontSizes.sm, fontWeight: '700'},
-  instructionText: {fontSize: FontSizes.caption, flex: 1, lineHeight: 22},
-  autoRefreshBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(0,0,0,0.1)',
-  },
-  autoRefreshText: {fontSize: FontSizes.sm, fontWeight: '600'},
+  footer: {paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.xl},
 });

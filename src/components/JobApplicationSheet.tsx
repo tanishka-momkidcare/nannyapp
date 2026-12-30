@@ -7,9 +7,8 @@
  * Shows a success screen on submit.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Dimensions,
   KeyboardAvoidingView,
@@ -55,20 +54,22 @@ function ParallelogramIcon() {
     </Svg>
   );
 }
-import { useAuth } from '../context/AuthContext';
 import { BorderRadius, FontSizes, Spacing, Typography, scaleLineHeight } from '../constants';
 import {
+  JOB_NAMES,
+  MBM_LABELS,
+  SHIFT_HOURS,
+  START_TIMES,
   submitJobApplication,
 } from '../services/jobApplicationApi';
-import { getStaticForm, getStaticCategoryForm, isInDelhiNCR, MBM_FORM } from '../services/staticFormTemplates';
+import { getStaticForm, getStaticCategoryForm, isInDelhiNCR, MBM_FORM, shiftLocationLabels } from '../services/staticFormTemplates';
 import type {
+  ApplicantContact,
   FormQuestion,
-  FormTemplateResponse,
   HoursType,
   JobCategory,
   JobApplicationPayload,
   SubmitApplicationResponse,
-  WorkLocationType,
 } from '../services/jobApplicationApi';
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -76,14 +77,14 @@ import type {
 export interface JobCategoryInfo {
   title: string;
   subtitle: string;
-  // MBM has no supported jobConcern and must never be submitted.
-  categoryKey: JobCategory | null;
+  categoryKey: JobCategory | 'mbm';
 }
 
 interface Props {
   visible: boolean;
   hoursType: HoursType;
   jobCategory?: JobCategoryInfo;
+  applicant: ApplicantContact;
   vendorAddress?: string;
   onClose: () => void;
 }
@@ -91,6 +92,10 @@ interface Props {
 const { height: SH } = Dimensions.get('window');
 const SHEET_MAX_HEIGHT = SH * 0.88;
 const QUESTION_TEXT = '#535151';
+
+function selectedLabel<T extends string>(labels: Record<string, T>, answer: string | string[] | undefined) {
+  return Object.entries(labels).find(([id]) => id === answer)?.[1];
+}
 
 // ─── Small Icons ─────────────────────────────────────────────────────────────
 
@@ -150,7 +155,7 @@ function QuestionField({ question, isMbm, value, onChange }: QuestionFieldProps)
                 key={opt.id}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected }}
-                style={[s.radioRow, isMbm && s.mbmRadioRow]}
+                style={s.radioRow}
                 activeOpacity={0.75}
                 onPress={() => onChange(opt.id)}>
                 <View
@@ -272,7 +277,7 @@ function SuccessView({
   colors: any;
 }) {
   return (
-    <View style={[s.successContainer, { backgroundColor: colors.card }]}>
+    <View style={s.successContainer}>
       <View style={s.successIconWrap}>
         <Svg width={72} height={72} viewBox="0 0 80 80" fill="none">
           <Circle cx={40} cy={40} r={38} stroke={colors.success} strokeWidth={4} />
@@ -296,24 +301,25 @@ function SuccessView({
 
 // ─── Main Sheet ───────────────────────────────────────────────────────────────
 
-export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAddress = '', onClose }: Props) {
+export function JobApplicationSheet({ visible, hoursType, jobCategory, applicant, vendorAddress = '', onClose }: Props) {
   const { colors, isDark } = useTheme();
-  const { vendorName, vendorMobile } = useAuth();
   const isNCR = isInDelhiNCR(vendorAddress);
   const insets = useSafeAreaInsets();
   const slideAnim = useRef(new Animated.Value(SH)).current;
   const backdropAnim = useRef(new Animated.Value(0)).current;
 
-  const [step, setStep] = useState<'form' | 'success'>('form');
-  const [form, setForm] = useState<FormTemplateResponse | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loadingForm, setLoadingForm] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
+  const inFlight = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<SubmitApplicationResponse | null>(null);
-  const formOnly = jobCategory?.categoryKey === null;
-  const formContent = formOnly ? MBM_FORM : form;
-  const submitDisabled = formOnly || submitting;
+  const isMbm = jobCategory?.categoryKey === 'mbm';
+  const formContent = useMemo(() => {
+    if (jobCategory?.categoryKey === 'mbm') return MBM_FORM;
+    return jobCategory ? getStaticCategoryForm(jobCategory.categoryKey, isNCR) : getStaticForm(hoursType, isNCR);
+  }, [jobCategory, isNCR, hoursType]);
+  const workingHourType = jobCategory ? answers.work_hours : hoursType;
+  const workLocationType = isNCR && workingHourType === '10-hours' ? 'myCity' : answers.work_location;
   const questionStyle = [s.questionText, { color: isDark ? colors.text : QUESTION_TEXT }];
   const radioQuestionStyle = [s.radioQuestionText, { color: isDark ? colors.textSecondary : '#9FA5B1' }];
 
@@ -321,15 +327,13 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
 
   useEffect(() => {
     if (visible) {
-      if (__DEV__) console.log('[JobSheet] OPEN', { hoursType, jobCategory, vendorAddress, isNCR });
       // Reset to off-screen so the slide-up animation always plays
       slideAnim.setValue(SH);
       backdropAnim.setValue(0);
       ReactNativeHapticFeedback.trigger('contextClick');
-      setStep('form');
-      setAnswers(formOnly ? MBM_FORM.initialAnswers : {});
+      setAnswers({});
       setSubmitResult(null);
-      setLoadError(null);
+      setSubmitError(null);
       Animated.parallel([
         Animated.spring(slideAnim, {
           toValue: 0,
@@ -342,7 +346,6 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
           useNativeDriver: true,
         }),
       ]).start();
-      void loadForm();
     } else {
       Animated.parallel([
         Animated.timing(slideAnim, {
@@ -360,23 +363,6 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  // ── Load form ───────────────────────────────────────────────────────────────
-
-  const loadForm = useCallback(async () => {
-    setLoadError(null);
-    if (jobCategory?.categoryKey === null) {
-      setForm(null);
-      return;
-    }
-    // Show static form instantly so there's no loading spinner
-    const staticForm = jobCategory
-      ? getStaticCategoryForm(jobCategory.categoryKey, isNCR)
-      : getStaticForm(hoursType, isNCR);
-    if (__DEV__) console.log('[JobSheet] staticForm', { formId: staticForm.formId, questionCount: staticForm.questions.length, questionIds: staticForm.questions.map(q => q.id) });
-    setForm(staticForm);
-    setLoadingForm(false);
-  }, [hoursType, jobCategory, isNCR]);
-
   // ── Answer helpers ──────────────────────────────────────────────────────────
 
   const handleAnswer = useCallback(
@@ -387,7 +373,6 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
         if (questionId === 'work_hours') {
           delete next.work_location;
         }
-        if (__DEV__) console.log('[JobSheet] answers', next);
         return next;
       });
     },
@@ -409,66 +394,77 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
 
   // ── Submit ──────────────────────────────────────────────────────────────────
 
-  /** Convert start_time answer to ISO date string */
-  const getPreferredStartDate = useCallback((startTimeId: string): string => {
-    const now = new Date();
-    switch (startTimeId) {
-      case 'immediate': return now.toISOString().slice(0, 10);
-      case '1-week': { now.setDate(now.getDate() + 7); return now.toISOString().slice(0, 10); }
-      case '15-days': { now.setDate(now.getDate() + 15); return now.toISOString().slice(0, 10); }
-      case '1-month': { now.setMonth(now.getMonth() + 1); return now.toISOString().slice(0, 10); }
-      default: return now.toISOString().slice(0, 10);
+  async function handleSubmit() {
+    if (inFlight.current || submitResult) return;
+    const preferredWorkStartDate = selectedLabel(START_TIMES, answers.start_time);
+    if (!preferredWorkStartDate) {
+      return setSubmitError('कृपया काम शुरू करने का समय चुनें।');
     }
-  }, []);
-
-  const handleSubmit = useCallback(async () => {
-    if (!form || jobCategory?.categoryKey === null) return;
-
-    const visibleQuestions = form.questions.filter(shouldShow);
-    for (const q of visibleQuestions) {
-      const ans = answers[q.id];
-      const empty = !ans || (Array.isArray(ans) && ans.length === 0);
-      if (q.required && empty) {
-        return;
+    const address = vendorAddress.trim();
+    let payload: JobApplicationPayload;
+    if (isMbm) {
+      const massageType = selectedLabel(MBM_LABELS.massageType, answers.massage_type);
+      const massageExperience = selectedLabel(MBM_LABELS.massageExperience, answers.massage_experience);
+      const visitTime = selectedLabel(MBM_LABELS.visitTime, answers.visit_time);
+      const dailyHomes = selectedLabel(MBM_LABELS.dailyHomes, answers.daily_homes);
+      const region = selectedLabel(MBM_LABELS.workLocationType, answers.work_location);
+      if (!massageType) return setSubmitError('कृपया मालिश का प्रकार चुनें।');
+      if (!massageExperience) return setSubmitError('कृपया मालिश का अनुभव चुनें।');
+      if (!visitTime) return setSubmitError('कृपया विज़िट का समय चुनें।');
+      if (!dailyHomes) return setSubmitError('कृपया रोज़ कितने घर जा सकती हैं, यह चुनें।');
+      if (!region) return setSubmitError('कृपया काम की जगह चुनें।');
+      payload = {
+        ...applicant,
+        jobConcern: MBM_LABELS.jobConcern,
+        workingHourType: MBM_LABELS.workingHourType,
+        massageType,
+        massageExperience,
+        visitTime,
+        dailyHomes,
+        preferredWorkStartDate,
+        workLocationType: region,
+        ...(address && {myCity: address}),
+      };
+    } else {
+      const jobConcern = selectedLabel(JOB_NAMES, jobCategory ? jobCategory.categoryKey : answers.job_type);
+      if (!jobConcern) {
+        return setSubmitError('कृपया काम का प्रकार चुनें।');
       }
+      if (workingHourType !== '10-hours' && workingHourType !== '24-hours') {
+        return setSubmitError('कृपया काम के घंटे चुनें।');
+      }
+      const location = selectedLabel(shiftLocationLabels(isNCR, workingHourType), workLocationType);
+      if (!location) {
+        return setSubmitError('कृपया काम की जगह चुनें।');
+      }
+      payload = {
+        ...applicant,
+        jobConcern,
+        workingHourType: SHIFT_HOURS[workingHourType],
+        workLocationType: location,
+        preferredWorkStartDate,
+        ...(workLocationType === 'myCity' && address && {workLocation: address}),
+      };
     }
 
-    // Determine jobConcern — from category flow or form answer
-    const jobConcern = jobCategory ? jobCategory.categoryKey : (answers.job_type as JobCategory);
-
-    // Determine workingHourType — from hours flow or form answer
-    const workingHourType = (jobCategory ? answers.work_hours : hoursType) as HoursType;
-
-    // Determine workLocationType
-    const workLocationType = (answers.work_location || 'myCity') as WorkLocationType;
-
-    // Determine preferredWorkStartDate
-    const startTime = answers.start_time as string | undefined;
-
-    // Always send vendor address as myCity
-    // Send workLocation only when user chose their own area (myCity)
-    const payload: JobApplicationPayload = {
-      name: vendorName || '',
-      phone: vendorMobile || '',
-      jobConcern,
-      workingHourType,
-      workLocationType,
-      myCity: vendorAddress || undefined,
-      ...(workLocationType === 'myCity' && vendorAddress ? { workLocation: vendorAddress } : {}),
-      ...(startTime ? { preferredWorkStartDate: getPreferredStartDate(startTime) } : {}),
-    };
-
+    // Two taps can arrive before React renders the disabled button.
+    inFlight.current = true;
     setSubmitting(true);
+    setSubmitError(null);
     try {
       const result = await submitJobApplication(payload);
       setSubmitResult(result);
-      setStep('success');
-    } catch (err: any) {
-      setLoadError(err?.message || 'Submission failed');
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Submission could not be confirmed.');
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
-  }, [form, answers, shouldShow, jobCategory, hoursType, vendorName, vendorMobile, vendorAddress, getPreferredStartDate]);
+  }
+
+  function closeSheet() {
+    if (!inFlight.current) onClose();
+  }
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
@@ -482,9 +478,9 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={onClose}>
+      onRequestClose={closeSheet}>
       {/* Backdrop */}
-      <TouchableWithoutFeedback onPress={onClose}>
+      <TouchableWithoutFeedback onPress={closeSheet}>
         <Animated.View
           style={[s.backdrop, { opacity: backdropAnim }]}
           pointerEvents={visible ? 'auto' : 'none'}
@@ -516,7 +512,8 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                   accessibilityRole="button"
                   accessibilityLabel="बंद करें"
                   style={[s.closeBtn, { backgroundColor: 'transparent' }]}
-                  onPress={() => { ReactNativeHapticFeedback.trigger('contextClick'); onClose(); }}
+                  disabled={submitting}
+                  onPress={() => { ReactNativeHapticFeedback.trigger('contextClick'); closeSheet(); }}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                   <CloseIcon color={colors.textSecondary} />
                 </TouchableOpacity>
@@ -532,7 +529,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
             <View style={s.parallelogramWrap} pointerEvents="none">
               <ParallelogramIcon />
             </View>
-            {!formOnly && step === 'success' && submitResult ? (
+            {submitResult ? (
               <SuccessView
                 result={submitResult}
                 onClose={onClose}
@@ -543,7 +540,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                 {/* Header */}
                 <View style={s.header}>
                   <Text style={[s.headerLabel, { color: colors.primary }]}>
-                    {formOnly ? 'आवेदन फॉर्म' : 'आवेदन की गई नौकरी'}
+                    {isMbm ? 'आवेदन फॉर्म' : 'आवेदन की गई नौकरी'}
                   </Text>
                   <Text style={[s.headerHours, { color: colors.text }]}>
                     {hoursLabel}
@@ -556,36 +553,19 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                 </View>
 
                 {/* Body */}
-                {loadingForm ? (
-                  <View style={s.loadingWrap}>
-                    <ActivityIndicator size="large" color={colors.primary} />
-                  </View>
-                ) : !formOnly && loadError ? (
-                  <View style={s.loadingWrap}>
-                    <Text style={[s.errorText, { color: colors.danger }]}>
-                      {loadError}
-                    </Text>
-                    <TouchableOpacity
-                      style={[s.retryBtn, { borderColor: colors.primary }]}
-                      onPress={loadForm}>
-                      <Text style={[s.retryText, { color: colors.primary }]}>
-                        पुनः प्रयास करें
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <ScrollView
+                <ScrollView
                     showsVerticalScrollIndicator={false}
                     keyboardShouldPersistTaps="handled"
                     contentContainerStyle={s.scrollContent}>
-                    <View style={[s.questionsContainer, { backgroundColor: colors.background }]}>
-                      {formContent?.questions
+                    <View style={[s.questionsContainer, { backgroundColor: colors.background }]}
+                      pointerEvents={submitting ? 'none' : 'auto'}>
+                      {formContent.questions
                         .filter(shouldShow)
                         .sort((a, b) => a.order - b.order)
                         .map((q, idx, arr) => (
                           <React.Fragment key={`${q.id}-${idx}`}>
                             <View style={s.questionBlock}>
-                              <Text style={q.type === 'single-select' && !formOnly ? radioQuestionStyle : questionStyle}>
+                              <Text style={q.type === 'single-select' && !isMbm ? radioQuestionStyle : questionStyle}>
                                 {q.question.hi}
                                 {q.required && (
                                   <Text style={{ color: colors.danger }}> *</Text>
@@ -593,7 +573,7 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                               </Text>
                               <QuestionField
                                 question={q}
-                                isMbm={formOnly}
+                                isMbm={isMbm}
                                 value={answers[q.id]}
                                 onChange={v => handleAnswer(q.id, v)}
                               />
@@ -601,17 +581,20 @@ export function JobApplicationSheet({ visible, hoursType, jobCategory, vendorAdd
                             {idx < arr.length - 1 && <View style={[s.questionDivider, { backgroundColor: colors.inputBorder }]} />}
                           </React.Fragment>
                         ))}
-                      {/* Submit */}
+                      {!!submitError && (
+                        <Text accessibilityRole="alert" style={[s.errorText, {color: colors.danger}]}>
+                          {submitError}
+                        </Text>
+                      )}
                       <Button
                         label="आवेदन जमा करें"
-                        disabled={submitDisabled}
-                        loading={submitting && !formOnly}
+                        disabled={submitting}
+                        loading={submitting}
                         style={s.submitBtn}
                         onPress={handleSubmit}
                       />
                     </View>
-                  </ScrollView>
-                )}
+                </ScrollView>
               </>
             )}
           </View>
@@ -695,28 +678,10 @@ const s = StyleSheet.create({
     marginTop: 2,
     lineHeight: 20,
   },
-  loadingWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-    gap: 12,
-  },
   errorText: {
-    fontSize: FontSizes.body,
-    fontFamily: 'GolosText-Regular',
+    ...Typography.notoSubheading4,
+    paddingHorizontal: Spacing.md,
     textAlign: 'center',
-  },
-  retryBtn: {
-    marginTop: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderRadius: BorderRadius.button,
-  },
-  retryText: {
-    fontSize: FontSizes.body,
-    fontFamily: 'GolosText-Medium',
   },
   scrollContent: {
     paddingHorizontal: Spacing.lg,
@@ -762,11 +727,6 @@ const s = StyleSheet.create({
     minHeight: 44,
     paddingEnd: Spacing.sm,
     paddingVertical: Spacing.xs,
-    gap: 12,
-  },
-  mbmRadioRow: {
-    flexBasis: '50%',
-    flexGrow: 0,
     gap: Spacing.sm,
   },
   radioCircle: {
@@ -822,7 +782,7 @@ const s = StyleSheet.create({
   textInput: {
     height: 46,
     borderWidth: 1,
-    borderRadius: BorderRadius.button,
+    borderRadius: BorderRadius.container,
     paddingHorizontal: 12,
     fontSize: FontSizes.body,
     fontFamily: 'GolosText-Regular',

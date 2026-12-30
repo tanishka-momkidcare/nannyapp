@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {getCurrentJobLocation, getCurrentPosition} from '../../services/location/currentPosition';
+import {isApproximateOnly} from '../../services/location/permissions';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import Svg, {Circle, Path} from 'react-native-svg';
 import {useNavigation} from '@react-navigation/native';
@@ -48,7 +49,8 @@ function PinIcon({size = 22, color = '#1B7FF6'}: {size?: number; color?: string}
 
 export function JobLocationSetupScreen() {
   const {colors, isDark} = useTheme();
-  const {saveJobLocation} = useAuth();
+  const {saveJobLocation, locationAccess} = useAuth();
+  const searchOnly = isApproximateOnly(locationAccess);
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
 
   const [gpsLoading, setGpsLoading] = useState(false);
@@ -56,8 +58,9 @@ export function JobLocationSetupScreen() {
   const pending = useRef(false);
 
   useEffect(() => {
+    if (searchOnly) return;
     getCurrentPosition().catch(() => console.warn('[JobLocation] Initial fix unavailable'));
-  }, []);
+  }, [searchOnly]);
 
   async function handleCurrentLocation() {
     if (pending.current) return;
@@ -94,7 +97,7 @@ export function JobLocationSetupScreen() {
         <Text style={[st.heading, {color: colors.text}]}>जॉब लोकेशन सेट करें</Text>
       </View>
       <Text style={[st.sub, {color: colors.textMuted}]}>
-        आप किस एरिया में काम करना चाहते हैं?
+        {searchOnly ? 'जहाँ काम करना है, उस एरिया का नाम नीचे लिखें और सूची से चुनें।' : 'आप किस एरिया में काम करना चाहते हैं?'}
       </Text>
 
       {/* ── Search bar (touchable → opens EditLocation) ── */}
@@ -120,7 +123,7 @@ export function JobLocationSetupScreen() {
       </View>
 
       {/* ── GPS option ── */}
-      <View style={st.gpsWrap}>
+      {!searchOnly && <View style={st.gpsWrap}>
         <TouchableOpacity
           style={[
             st.gpsCard,
@@ -150,7 +153,7 @@ export function JobLocationSetupScreen() {
             <Text style={[st.gpsSub, {color: colors.textMuted}]}>GPS से अपना एरिया पहचानें</Text>
           </View>
         </TouchableOpacity>
-      </View>
+      </View>}
 
       <BottomRightDecoration icon={<LoginScreenBottomIcon width={250} height={250} />} />
     </SafeAreaView>

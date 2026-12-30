@@ -1040,7 +1040,7 @@ const styles = StyleSheet.create({
   },
   cardsTitle: {fontFamily: 'NotoSansDevanagari-SemiBold', fontSize: scaleFont(15), lineHeight: scaleLineHeight(22)},
   addSide: {alignItems: 'flex-end', gap: Spacing.xs},
-  addChip: {flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, minHeight: 34, paddingHorizontal: scaleFont(12), borderRadius: 8},
+  addChip: {flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, minHeight: 34, paddingHorizontal: scaleFont(12), borderRadius: BorderRadius.button},
   account: {borderRadius: scaleFont(16), overflow: 'hidden', boxShadow: '0 2px 8px rgba(25,31,49,0.06)'},
   debit: {overflow: 'hidden', paddingHorizontal: scaleFont(18), paddingVertical: scaleFont(16)},
   glow: {position: 'absolute', top: -64, right: -56},
@@ -1055,7 +1055,7 @@ const styles = StyleSheet.create({
   tagText: {color: '#7BE0AA'},
   numberBlock: {marginTop: scaleFont(18)},
   numberWidth: {flexShrink: 1, minWidth: 0},
-  eye: {width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center'},
+  eye: {width: 30, height: 30, borderRadius: BorderRadius.button, alignItems: 'center', justifyContent: 'center'},
   cardNumber: {flexShrink: 1, fontFamily: 'GolosText-SemiBold', fontSize: scaleFont(18), letterSpacing: 2.5, marginTop: scaleFont(2)},
   mask: {fontSize: scaleFont(13), letterSpacing: 1.5},
   cardNumbers: {flexDirection: 'row', gap: scaleFont(12), marginTop: scaleFont(14)},
@@ -1068,7 +1068,7 @@ const styles = StyleSheet.create({
   branch: {marginTop: scaleFont(6)},
   cardActions: {flexDirection: 'row', gap: Spacing.xs, borderTopWidth: 1, marginTop: scaleFont(10), paddingTop: Spacing.sm},
   priorityRow: {flexDirection: 'row', alignItems: 'center', marginTop: Spacing.sm, gap: Spacing.sm},
-  cardLink: {flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', gap: scaleFont(3), borderRadius: 8},
+  cardLink: {flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', gap: scaleFont(3), borderRadius: BorderRadius.button},
 
   flex: {flex: 1},
   // Same section, title and card spacing as the Home screen.

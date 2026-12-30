@@ -1,6 +1,9 @@
 import React from 'react';
-import {Image, Text, TouchableOpacity} from 'react-native';
+import {AccessibilityInfo, Animated, Image, StyleSheet, Text, TouchableOpacity, useColorScheme} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {ThemeProvider, useTheme} from '../src/context/ThemeContext';
+import {Colors} from '../src/constants';
 import {ProfileScreen} from '../src/screens/profile/ProfileScreen';
 import {ProfileSettingsScreen} from '../src/screens/profile/ProfileSettingsScreen';
 import {CourseScreen} from '../src/screens/training/CourseScreen';
@@ -12,13 +15,17 @@ let mockVendor: {name: string; mobile: string; location: string; profileImageUrl
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => mockNavigation}));
 jest.mock('react-native-config', () => ({}));
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({default: jest.fn(() => 'light')}));
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: require('react-native').View,
   useSafeAreaInsets: () => ({top: 24, bottom: 16, left: 0, right: 0}),
 }));
 jest.mock('react-native-linear-gradient', () => require('react-native').View);
 jest.mock('../src/context', () => ({
-  useTheme: () => ({colors: require('../src/constants').Colors.light, isDark: false}),
+  useTheme: jest.requireActual('../src/context/ThemeContext').useTheme,
+  useThemePreference: jest.requireActual('../src/context/ThemeContext').useThemePreference,
   useAuth: () => ({
     vendorName: mockVendor ? mockVendor.name : 'Tanishka Gupta',
     vendorMobile: mockVendor ? mockVendor.mobile : '9999999999',
@@ -90,6 +97,7 @@ test.each([
   expect(labels()).not.toContain('मेरे प्रमाणपत्र');
   // The bottom tabs already lead to jobs, courses and the ID card.
   expect(labels()).not.toContain('Your Services');
+  expect(labels().slice(-4)).toEqual(['Theme', 'Light', 'Dark', 'System']);
   press('बैंक खाता');
   expect(mockNavigation.navigate).toHaveBeenLastCalledWith('BankAccount');
   press('मेरी कमाई');
@@ -112,6 +120,77 @@ test.each([
   expect(labels()).toContain(heading);
   expect(labels()).not.toContain(title);
   expect(renderer.root.findAllByProps({accessibilityLabel: 'वापस'})).toHaveLength(0);
+});
+
+test('Profile defaults to Light, remembers Dark and follows device changes only in System', async () => {
+  await AsyncStorage.clear();
+  const device = jest.mocked(useColorScheme);
+  device.mockReturnValue('dark');
+  const selected = () => renderer.root.findAllByType(TouchableOpacity)
+    .filter(item => item.props.accessibilityRole === 'radio' && item.props.accessibilityState.checked)
+    .map(item => item.props.accessibilityLabel);
+  const headingColor = () => StyleSheet.flatten(
+    renderer.root.findAllByType(Text).find(item => item.props.children === 'Theme')!.props.style,
+  ).color;
+  await renderMenu(<ThemeProvider><ProfileScreen /></ThemeProvider>);
+  expect(selected()).toEqual(['Light']);
+  expect(headingColor()).toBe(Colors.light.text);
+  press('Dark');
+  expect(headingColor()).toBe(Colors.dark.text);
+  act(() => renderer.unmount());
+  device.mockReturnValue('light');
+  await renderMenu(<ThemeProvider><ProfileSettingsScreen /></ThemeProvider>);
+  expect(selected()).toEqual(['Dark']);
+  expect(headingColor()).toBe(Colors.dark.text);
+  press('System');
+  expect(selected()).toEqual(['System']);
+  expect(headingColor()).toBe(Colors.light.text);
+  device.mockReturnValue('dark');
+  act(() => renderer.update(<ThemeProvider><ProfileSettingsScreen /></ThemeProvider>));
+  expect(headingColor()).toBe(Colors.dark.text);
+  press('Light');
+  expect(selected()).toEqual(['Light']);
+  expect(headingColor()).toBe(Colors.light.text);
+  device.mockReturnValue('light');
+});
+
+test('equivalent theme choices update only the selector and repeated taps skip storage', async () => {
+  await AsyncStorage.clear();
+  jest.mocked(useColorScheme).mockReturnValue('light');
+  const renderPalette = jest.fn();
+  function PaletteConsumer() {
+    renderPalette(useTheme().colors);
+    return null;
+  }
+  await renderMenu(<ThemeProvider><PaletteConsumer /><ProfileScreen /></ThemeProvider>);
+  renderPalette.mockClear();
+  press('System');
+  expect(button('System').props.accessibilityState.checked).toBe(true);
+  press('System');
+  expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
+  expect(renderPalette).not.toHaveBeenCalled();
+  press('Dark');
+  expect(renderPalette).toHaveBeenCalledWith(Colors.dark);
+});
+
+test.each([false, true])('theme fade follows palette changes and reduced motion (%s)', async reduceMotion => {
+  await AsyncStorage.clear();
+  const device = jest.mocked(useColorScheme).mockReturnValue('light');
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(reduceMotion);
+  const timing = jest.spyOn(Animated, 'timing');
+  const fades = () => timing.mock.calls.filter(([, config]) => config.toValue === 0);
+  await renderMenu(<ThemeProvider><ProfileScreen /></ThemeProvider>);
+  timing.mockClear();
+  press('System');
+  expect(fades()).toHaveLength(0);
+  press('Dark');
+  expect(fades()).toHaveLength(reduceMotion ? 0 : 1);
+  device.mockReturnValue('dark');
+  press('System');
+  expect(fades()).toHaveLength(reduceMotion ? 0 : 1);
+  device.mockReturnValue('light');
+  act(() => renderer.update(<ThemeProvider><ProfileScreen /></ThemeProvider>));
+  expect(fades()).toHaveLength(reduceMotion ? 0 : 2);
 });
 
 test('a vendor photo replaces the initial and a failed image does not leave a blank avatar', async () => {

@@ -51,7 +51,6 @@ function IdCard({vendor, onReady}: {vendor: DigitalId['card']; onReady: () => vo
     if (photoReady && bannerReady) onReady();
   }, [photoReady, bannerReady, onReady]);
   const muted = isDark ? colors.textSecondary : colors.textMuted;
-  const blue = isDark ? colors.textBlue : '#2C4A8C';
   const name = vendor.name ?? NONE;
   const facts: [string, string][] = [
     ['Category', vendor.category],
@@ -65,11 +64,11 @@ function IdCard({vendor, onReady}: {vendor: DigitalId['card']; onReady: () => vo
   return (
     <View style={[styles.card, {backgroundColor: colors.card}]}>
       <View style={styles.cardClip}>
-        <View style={styles.banner}>
+        <View style={[styles.banner, {backgroundColor: colors.primary}]}>
           <Image source={banner} resizeMode="cover" accessible={false} style={styles.bannerImage} onLoadEnd={() => setBannerReady(true)} />
           <LogoWhite width={scaleFont(78)} height={(scaleFont(78) * 870) / 1970} style={styles.logo} />
         </View>
-        <View style={[styles.photo, {backgroundColor: colors.card}]}>
+        <View style={[styles.photo, {backgroundColor: colors.card, borderColor: colors.primary}]}>
           {photo ? (
             <Image accessibilityLabel="प्रोफाइल फोटो" source={{uri: photo}} style={styles.bannerImage}
               fadeDuration={0} onLoad={() => setPhotoReady(true)} onError={() => setPhoto(null)} />
@@ -78,7 +77,7 @@ function IdCard({vendor, onReady}: {vendor: DigitalId['card']; onReady: () => vo
           )}
         </View>
         <Text style={[styles.name, {color: colors.text}]}>{name || NONE}</Text>
-        {!!vendor.services.length && <Text style={[styles.role, {color: blue}]}>{vendor.services.join(', ')}</Text>}
+        {!!vendor.services.length && <Text style={[styles.role, {color: colors.textBlue}]}>{vendor.services.join(', ')}</Text>}
 
         <View style={styles.facts}>
           {facts.map(([label, value]) => (
@@ -91,9 +90,9 @@ function IdCard({vendor, onReady}: {vendor: DigitalId['card']; onReady: () => vo
         </View>
 
         <View style={[styles.vendorId, {borderColor: colors.border}]}>
-          <Text style={[styles.vendorIdText, {color: blue}]}>Vendor Id : {vendor.mkcId}</Text>
+          <Text style={[styles.vendorIdText, {color: colors.textBlue}]}>Vendor Id : {vendor.mkcId}</Text>
         </View>
-        <Text style={[styles.web, {color: blue}]}>www.momkidcare.com</Text>
+        <Text style={[styles.web, {color: colors.textBlue}]}>www.momkidcare.com</Text>
       </View>
     </View>
   );
@@ -246,7 +245,7 @@ function DigitalIdScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         {/* The same soft colours and shapes as the Home screen, scrolling with the card. */}
         <LinearGradient
-          colors={isDark ? [colors.background, colors.background] : ['#EEF4FF', '#F4F4FB', '#FCF0EE']}
+          colors={isDark ? [colors.background, colors.background] : [colors.selectedRow, colors.background, colors.cardTinted]}
           style={[styles.content, unavailable && {paddingTop: Spacing.md + insets.top}]}>
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop]}>
             <BlurEllipse width={scaleFont(320)} height={scaleFont(190)} opacity={isDark ? 0.08 : 0.45} style={styles.glow} />
@@ -258,12 +257,12 @@ function DigitalIdScreen() {
         {error?.status === 403 ? (
           <>
             <View style={styles.unavailable}>
-              <View accessible={false} style={[styles.halo, {backgroundColor: isDark ? '#16293F' : '#E1EBFF'}]}>
-                <View style={[styles.orbit, {borderColor: isDark ? '#294461' : '#C8DBFF'}]} />
-                <LinearGradient colors={['#548FFF', '#315BC6']} useAngle angle={135} style={styles.idSymbol}>
-                  <Glyph name="idCard" size={scaleFont(48)} color="#FFFFFF" />
+              <View accessible={false} style={[styles.halo, {backgroundColor: colors.iconCircleBackground}]}>
+                <View style={[styles.orbit, {borderColor: colors.avatarBackground}]} />
+                <LinearGradient colors={[colors.textBlue, colors.primary]} useAngle angle={135} style={styles.idSymbol}>
+                  <Glyph name="idCard" size={scaleFont(48)} color={colors.textInverse} />
                 </LinearGradient>
-                <View style={[styles.clockBadge, {borderColor: isDark ? colors.background : '#F2F4FC'}]}>
+                <View style={[styles.clockBadge, {borderColor: colors.background}]}>
                   <Glyph name="clock" size={scaleFont(20)} color="#744604" />
                 </View>
               </View>
@@ -388,9 +387,9 @@ const styles = StyleSheet.create({
   note: {...Typography.caption, textAlign: 'center'},
 
   // Filled boxes: no shadows or outlines.
-  card: {borderRadius: BorderRadius.button},
-  cardClip: {borderRadius: BorderRadius.button, overflow: 'hidden', alignItems: 'center', paddingBottom: Spacing.hp},
-  banner: {alignSelf: 'stretch', height: scaleFont(120), backgroundColor: '#2B2140'},
+  card: {borderRadius: BorderRadius.container},
+  cardClip: {borderRadius: BorderRadius.container, overflow: 'hidden', alignItems: 'center', paddingBottom: Spacing.hp},
+  banner: {alignSelf: 'stretch', height: scaleFont(120)},
   bannerImage: {width: '100%', height: '100%'},
   logo: {position: 'absolute', alignSelf: 'center', top: scaleFont(12)},
   photo: {
@@ -399,7 +398,6 @@ const styles = StyleSheet.create({
     marginTop: -PHOTO / 2,
     borderRadius: PHOTO / 2,
     borderWidth: 2,
-    borderColor: '#3D5FD0',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -416,13 +414,13 @@ const styles = StyleSheet.create({
   vendorIdText: {...Typography.bodyBold, textAlign: 'center'},
   web: {fontSize: FontSizes.xs, fontWeight: '600', marginTop: scaleFont(18)},
 
-  disclaimer: {flexDirection: 'row', gap: scaleFont(12), marginTop: Layout.sectionGap, padding: Spacing.md, borderRadius: BorderRadius.button},
+  disclaimer: {flexDirection: 'row', gap: scaleFont(12), marginTop: Layout.sectionGap, padding: Spacing.md, borderRadius: BorderRadius.container},
   disclaimerTitle: {fontSize: FontSizes.xs, fontWeight: '700', color: '#A85923'},
   disclaimerText: {fontSize: FontSizes.xs, lineHeight: scaleLineHeight(18), color: '#A85923'},
 
   section: {...Typography.bodyBold, marginTop: Layout.sectionGap, marginBottom: Layout.contentGap},
-  panel: {borderRadius: BorderRadius.button},
-  download: {flexDirection: 'row', alignItems: 'center', gap: scaleFont(14), padding: Spacing.md},
+  panel: {borderRadius: BorderRadius.container},
+  download: {flexDirection: 'row', alignItems: 'center', gap: scaleFont(14), padding: Spacing.md, borderRadius: BorderRadius.button},
   downloadText: {...Typography.body, flex: 1},
 
   client: {padding: scaleFont(14)},

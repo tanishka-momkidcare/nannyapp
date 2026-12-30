@@ -1,10 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
   Modal,
-  PermissionsAndroid,
-  Platform,
   StatusBar,
   StyleSheet,
   Text,
@@ -12,12 +10,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import RNOtpVerify from 'react-native-otp-verify';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { AuthFormScrollView } from './AuthFormScrollView';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { BottomRightDecoration } from '../../components/BottomRightDecoration';
 import { Button } from '../../components/Button';
+import { Glyph } from '../../components/Glyph';
+import { Enter } from '../../components/Motion';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import Svg, { Path } from 'react-native-svg';
 import { useAuth, useTheme } from '../../context';
 import { FontSizes, BorderRadius, Spacing } from '../../constants';
@@ -39,67 +39,36 @@ export function OTPScreen({ route, navigation }: Props) {
   const { phone } = route.params;
   const { signIn } = useAuth();
   const { colors, isDark } = useTheme();
+  const reduceMotion = useReducedMotion();
 
   const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
-  const [timer, setTimer] = useState(RESEND_SECONDS);
+  const [timer, setTimer] = useState(0);
+  const [sendState, setSendState] = useState<'sending' | 'sent' | 'failed'>('sending');
   const [verifying, setVerifying] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [focusedBox, setFocusedBox] = useState<number | null>(null);
   const inputRefs = useRef<(TextInput | null)[]>([]);
-
-  // Extract OTP digits from an SMS message
-  const extractOtp = useCallback((message: string) => {
-    const match = message.match(/(\d{6})/);
-    if (match) {
-      const digits = match[1].split('');
-      setOtp(digits);
-      setErrorMsg('');
-      inputRefs.current[OTP_LENGTH - 1]?.focus();
-    }
-  }, []);
+  const sending = sendState === 'sending';
+  const sendFailed = sendState === 'failed';
 
   useEffect(() => {
+    if (!sending) return;
     inputRefs.current[0]?.focus();
 
-    // Android: request SMS permission, then start SMS listener for auto-read
-    if (Platform.OS === 'android') {
-      (async () => {
-        try {
-          const granted = await PermissionsAndroid.request(
-            PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
-            {
-              title: 'SMS Permission',
-              message: 'OTP ऑटो-फिल के लिए SMS पढ़ने की अनुमति दें',
-              buttonPositive: 'अनुमति दें',
-              buttonNegative: 'रद्द करें',
-            },
-          );
-
-          if (granted === PermissionsAndroid.RESULTS.GRANTED) {
-            RNOtpVerify.getHash()
-              .then((hash: string[]) => console.log('SMS Hash:', hash))
-              .catch(console.log);
-
-            RNOtpVerify.getOtp()
-              .then(() => {
-                RNOtpVerify.addListener((message: string) => {
-                  extractOtp(message);
-                  RNOtpVerify.removeListener();
-                });
-              })
-              .catch(console.log);
-          }
-        } catch (err) {
-          console.log('SMS permission error:', err);
-        }
-      })();
-    }
-
-    return () => {
-      if (Platform.OS === 'android') {
-        RNOtpVerify.removeListener();
-      }
-    };
-  }, [extractOtp]);
+    let active = true;
+    sendOtp(phone).then(() => {
+      if (!active) return;
+      setTimer(RESEND_SECONDS);
+      setSendState('sent');
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setSendState('failed');
+      setErrorMsg(error instanceof Error && error.message
+        ? error.message
+        : 'OTP भेजने में समस्या हुई। कृपया पुनः प्रयास करें।');
+    });
+    return () => { active = false; };
+  }, [phone, sending]);
 
   useEffect(() => {
     if (timer <= 0) {
@@ -125,7 +94,7 @@ export function OTPScreen({ route, navigation }: Props) {
       next.splice(start, inserted.length, ...inserted);
     }
     setOtp(next);
-    if (errorMsg) setErrorMsg('');
+    if (errorMsg && sendState === 'sent') setErrorMsg('');
     if (digits) {
       inputRefs.current[Math.min(start + digits.length, OTP_LENGTH - 1)]?.focus();
     }
@@ -142,7 +111,7 @@ export function OTPScreen({ route, navigation }: Props) {
 
   async function handleVerify() {
     const code = otp.join('');
-    if (code.length < OTP_LENGTH) {
+    if (code.length < OTP_LENGTH || sendState !== 'sent' || verifying) {
       return;
     }
     setVerifying(true);
@@ -169,17 +138,20 @@ export function OTPScreen({ route, navigation }: Props) {
   }
 
   function handleResend() {
-    if (timer > 0) {
+    if (timer > 0 || sending || verifying) {
       return;
     }
-    setTimer(RESEND_SECONDS);
+    setSendState('sending');
     setOtp(Array(OTP_LENGTH).fill(''));
     setErrorMsg('');
-    inputRefs.current[0]?.focus();
-    sendOtp(phone).catch(() => {});
   }
 
-  const filled = otp.join('').length === OTP_LENGTH;
+  const canVerify = otp.join('').length === OTP_LENGTH && sendState === 'sent' && !verifying;
+  const statusText = sending
+    ? `+91 ${phone} पर OTP भेज रहे हैं…`
+    : sendFailed
+      ? `+91 ${phone} पर OTP नहीं भेज पाए।`
+      : `+91 ${phone} पर OTP भेज दिया गया है।`;
 
   return (
     <SafeAreaView
@@ -190,14 +162,7 @@ export function OTPScreen({ route, navigation }: Props) {
         backgroundColor={colors.background}
       />
 
-      <KeyboardAwareScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        enableOnAndroid={true}
-        bounces={false}
-        alwaysBounceVertical={false}
-      >
+      <AuthFormScrollView>
         {/* ── Back button ── */}
         <TouchableOpacity
           style={styles.backButton}
@@ -238,9 +203,27 @@ export function OTPScreen({ route, navigation }: Props) {
 
         {/* ── Title ── */}
         <Text style={[styles.title, { color: colors.text }]}>OTP सत्यापन</Text>
-        <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-          +91 {phone} पर भेजा गया OTP दर्ज करें
-        </Text>
+        <View style={styles.statusRow}>
+          <View style={[styles.statusIcon, {backgroundColor: colors.selectedRow}]}>
+            {sending ? (
+              <ActivityIndicator size="small" color={colors.iconBlue} />
+            ) : (
+              <Enter key={sendState} reduceMotion={reduceMotion}>
+                <Glyph name={sendFailed ? 'warning' : 'check'} size={20} color={sendFailed ? colors.danger : colors.success} />
+              </Enter>
+            )}
+          </View>
+          <Text accessibilityLiveRegion="polite" style={[styles.subtitle, {color: colors.text}]}>
+            {statusText}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="मोबाइल नंबर बदलें"
+            onPress={() => navigation.goBack()}
+            hitSlop={8}>
+            <Glyph name="edit" size={18} color={colors.iconBlue} />
+          </TouchableOpacity>
+        </View>
 
         {/* ── OTP input boxes ── */}
         <View style={styles.otpRow}>
@@ -254,8 +237,8 @@ export function OTPScreen({ route, navigation }: Props) {
                 styles.otpBox,
                 {
                   backgroundColor: colors.inputBackground,
-                  borderColor: colors.inputBorder,
-                  color: errorMsg ? '#DC2626' : colors.textBlue,
+                  borderColor: focusedBox === i ? colors.iconBlue : colors.inputBorder,
+                  color: errorMsg && !sendFailed ? colors.danger : colors.textBlue,
                 },
                 digit
                   ? {
@@ -263,14 +246,16 @@ export function OTPScreen({ route, navigation }: Props) {
                       backgroundColor: colors.otpFilledBackground,
                     }
                   : null,
-                errorMsg
+                errorMsg && !sendFailed
                   ? {
-                      borderColor: '#DC2626',
-                      backgroundColor: '#FEE2E2',
+                      borderColor: colors.danger,
                     }
                   : null,
               ]}
               value={digit}
+              editable={!sendFailed && !verifying}
+              onFocus={() => setFocusedBox(i)}
+              onBlur={() => setFocusedBox(current => current === i ? null : current)}
               onChangeText={text => handleChange(text, i)}
               onKeyPress={({ nativeEvent }) =>
                 handleKeyPress(nativeEvent.key, i)
@@ -279,37 +264,45 @@ export function OTPScreen({ route, navigation }: Props) {
               accessibilityLabel={`OTP ${i + 1}`}
               textAlign="center"
               selectTextOnFocus
-              textContentType={i === 0 ? 'oneTimeCode' : 'none'}
-              autoComplete={i === 0 ? 'sms-otp' : 'off'}
+              autoComplete="off"
             />
           ))}
         </View>
 
         {/* ── Error message ── */}
         {errorMsg ? (
-          <Text style={styles.errorText}>{errorMsg}</Text>
+          <Text accessibilityRole="alert" style={[styles.errorText, {color: colors.danger}]}>{errorMsg}</Text>
         ) : null}
 
         {/* ── Resend ── */}
-        <View style={styles.resendRow}>
-          <Text style={[styles.resendQuestion, { color: colors.textMuted }]}>
-            क्या आपको OTP नहीं मिला?{' '}
-          </Text>
-          <TouchableOpacity
-            onPress={handleResend}
-            disabled={timer > 0}
-            activeOpacity={0.7}
-          >
-            <Text
-              style={[
-                styles.resendText,
-                { color: colors.textBlue },
-                timer > 0 && { color: colors.textMuted },
-              ]}
-            >
-              {timer > 0 ? `${timer}s में पुनः प्रयास करें` : 'पुनः भेजें'}
+        <View style={styles.resend}>
+          {sending ? (
+            <Text style={[styles.resendQuestion, {color: colors.textSecondary}]}>
+              SMS मिलते ही 6 अंकों का OTP दर्ज करें।
             </Text>
-          </TouchableOpacity>
+          ) : (
+            <View style={styles.resendRow}>
+              {!sendFailed && (
+                <Text style={[styles.resendQuestion, {color: colors.textSecondary}]}>OTP नहीं मिला?</Text>
+              )}
+              {timer > 0 ? (
+                <Text style={[styles.resendText, {color: colors.textSecondary}]}>
+                  {`${timer} सेकंड में पुनः भेजें`}
+                </Text>
+              ) : (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={handleResend}
+                  disabled={verifying}
+                  hitSlop={8}
+                  style={styles.retry}
+                  activeOpacity={0.7}>
+                  <Glyph name="refresh" size={16} color={colors.iconBlue} />
+                  <Text style={[styles.resendText, {color: colors.textBlue}]}>पुनः भेजें</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
         </View>
 
         <View style={styles.flex} />
@@ -318,12 +311,12 @@ export function OTPScreen({ route, navigation }: Props) {
         <Button
           label="सत्यापित करें"
           arrow
-          disabled={!filled}
-          icon={<GreyLockIcon width={15} height={15} color={filled ? '#FFFFFF' : undefined} />}
+          disabled={!canVerify}
+          icon={<GreyLockIcon width={15} height={15} color={canVerify ? '#FFFFFF' : undefined} />}
           style={styles.button}
           onPress={handleVerify}
         />
-      </KeyboardAwareScrollView>
+      </AuthFormScrollView>
 
       {/* ── Bottom-right decorative icon ── */}
       <BottomRightDecoration
@@ -359,7 +352,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   errorText: {
-    color: '#DC2626',
     fontSize: 13,
     fontWeight: '600',
     marginHorizontal: Spacing.lg,
@@ -372,10 +364,6 @@ const styles = StyleSheet.create({
   logoMain: {
     paddingHorizontal: 24,
     marginTop: -50,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingBottom: 40,
   },
 
   /* ── Hero ── */
@@ -406,11 +394,22 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     lineHeight: 28,
   },
-  subtitle: {
-    fontSize: FontSizes.caption,
-    paddingHorizontal: Spacing.lg,
-    marginBottom: 8,
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginHorizontal: Spacing.lg,
+    marginBottom: Spacing.md,
   },
+  statusIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: BorderRadius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  subtitle: {flex: 1, fontSize: FontSizes.caption},
 
   /* ── Back Button ── */
   backButton: {
@@ -432,18 +431,22 @@ const styles = StyleSheet.create({
   otpBox: {
     width: (width - 2 * Spacing.lg - 30) / OTP_LENGTH,
     height: 54,
-    borderRadius: BorderRadius.button,
+    borderWidth: 1,
+    borderRadius: BorderRadius.container,
     fontSize: FontSizes.h2,
     fontWeight: '700',
   },
 
   /* ── Resend ── */
+  resend: {marginHorizontal: Spacing.lg, marginBottom: 28, minHeight: 32},
   resendRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: Spacing.lg,
-    marginBottom: 28,
+    gap: Spacing.sm,
   },
+  retry: {flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, minHeight: 32},
   resendQuestion: {
     fontSize: FontSizes.caption,
   },

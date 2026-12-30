@@ -14,10 +14,9 @@ export function SupportBanner({style, onCall, inline = false}: {
   inline?: boolean;
 }) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
-  const {colors, isDark} = useTheme();
-  const accent = isDark ? colors.primary : '#315BC6';
-  const chatInk = inline ? (isDark ? colors.background : '#FFFFFF') : '#0F0202';
-  const callInk = inline ? accent : '#FFFFFF';
+  const {colors} = useTheme();
+  const chatInk = '#0F0202';
+  const callInk = inline ? colors.textBlue : '#FFFFFF';
   return (
     <View style={[!inline && styles.card, style]}>
       {!inline && <View pointerEvents="none" style={styles.ring} />}
@@ -39,7 +38,7 @@ export function SupportBanner({style, onCall, inline = false}: {
         <View style={styles.buttons}>
           <TouchableOpacity
             accessibilityRole="button"
-            style={[styles.button, inline ? [styles.inlineButton, {backgroundColor: accent}] : styles.chat]}
+            style={[styles.button, inline && styles.inlineButton, styles.chat]}
             onPress={() => navigation.navigate('Chat')}>
             <Svg width={scaleFont(15)} height={scaleFont(15)} viewBox="0 0 16 16" fill="none">
               <Path d="M2 2h10v8H8l-3.5 3V10H2zM14 4v8h-3" stroke={chatInk} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
@@ -47,7 +46,7 @@ export function SupportBanner({style, onCall, inline = false}: {
             <Text style={[inline ? Typography.notoHeading5 : styles.buttonText, {color: chatInk}]}>चैट करें</Text>
           </TouchableOpacity>
           <TouchableOpacity accessibilityRole="button" disabled={!onCall} onPress={onCall}
-            style={[styles.button, inline ? [styles.inlineButton, {borderWidth: 1, borderColor: accent}] : styles.call]}>
+            style={[styles.button, inline ? [styles.inlineButton, {borderWidth: 1, borderColor: colors.primary}] : styles.call]}>
             <Svg width={scaleFont(15)} height={scaleFont(15)} viewBox="0 0 16 16" fill={callInk}>
               <Path d="M3.8 1.1c.6-.2 1.2.1 1.5.7l1.4 3c.2.5.1 1-.3 1.4L5.1 7.4a10 10 0 0 0 3.5 3.5l1.2-1.3c.4-.4.9-.5 1.4-.3l3 1.4c.6.3.9.9.7 1.5l-.6 2.1c-.2.5-.6.7-1.1.7A13 13 0 0 1 1 2.8c0-.5.2-.9.7-1.1Z" />
             </Svg>
@@ -106,12 +105,12 @@ const styles = StyleSheet.create({
     gap: scaleFont(6),
     minHeight: scaleFont(40),
     paddingHorizontal: Spacing.xs,
-    borderRadius: scaleFont(8),
+    borderRadius: BorderRadius.button,
   },
   chat: {backgroundColor: '#F7B500'},
   call: {backgroundColor: '#273041'},
   buttonText: {...Typography.body, fontWeight: '700', color: '#FFFFFF', flexShrink: 1},
   divider: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.lg},
   line: {flex: 1, height: 1},
-  inlineButton: {minHeight: 46, borderRadius: BorderRadius.button, paddingVertical: Spacing.sm},
+  inlineButton: {minHeight: 46, paddingVertical: Spacing.sm},
 });

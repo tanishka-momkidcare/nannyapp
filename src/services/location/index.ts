@@ -3,7 +3,7 @@ export { locationBatchManager } from './LocationBatchManager';
 export { uploadLocationBatch, fetchActiveShift, reportFraudAlert } from './locationApi';
 export { checkForFraudSignals, checkMockLocation, resetFraudState } from './FraudDetection';
 export { distanceBetween, distanceBetweenPoints, isInsideRadius, hasMovedSignificantly } from './geoUtils';
-export { checkAllPermissions, checkShiftReadiness, requestActivityRecognitionPermission, checkBackgroundLocationReady } from './permissions';
+export { checkAllPermissions, checkShiftReadiness, requestActivityRecognitionPermission, checkLocationAccess } from './permissions';
 export type { PermissionStatus, LocationPermissions } from './permissions';
 export type {
   LocationPoint,

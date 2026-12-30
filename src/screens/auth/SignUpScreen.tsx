@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
   title: {fontSize: FontSizes.title, fontWeight: '800', marginHorizontal: Spacing.lg},
   notice: {fontSize: FontSizes.caption, marginHorizontal: Spacing.lg, marginTop: 6, marginBottom: 24},
   field: {
-    flexDirection: 'row', alignItems: 'center', borderRadius: BorderRadius.button,
+    flexDirection: 'row', alignItems: 'center', borderRadius: BorderRadius.container,
     marginHorizontal: Spacing.lg, paddingHorizontal: 12, marginBottom: 18,
   },
   input: {flex: 1, fontSize: FontSizes.input, paddingVertical: 16},

@@ -29,6 +29,7 @@ export interface VendorHomeData {
     email?: string;
     // CRM Category, e.g. "Qualified"; null until one is set.
     category: string | null;
+    stage: string;
     profileImage: string | null;
   };
   primaryLocation: VendorHomeLocation | null;
@@ -53,9 +54,9 @@ interface VerifyOtpResponse {
   };
 }
 
-async function request<T>(path: string, body: Record<string, unknown>): Promise<ApiResponse<T>> {
+async function request<T>(path: string, body: Record<string, unknown>, timeout?: number): Promise<ApiResponse<T>> {
   try {
-    const { data } = await Axios.post<ApiResponse<T>>(`${config1.API_HOST}${path}`, body);
+    const { data } = await Axios.post<ApiResponse<T>>(`${config1.API_HOST}${path}`, body, {timeout});
 
     if (!data.success) {
       throw new Error(data.message || 'API error');
@@ -72,9 +73,17 @@ async function request<T>(path: string, body: Record<string, unknown>): Promise<
   }
 }
 
-/** Send OTP to the given mobile number. */
-export async function sendOtp(mobile: string): Promise<void> {
-  await request('/api/v1/vendor/auth/send-otp', { mobile });
+// Reopening the OTP screen while the first request is pending must not send two SMS messages.
+const pendingSends = new Map<string, Promise<void>>();
+
+export function sendOtp(mobile: string): Promise<void> {
+  const pending = pendingSends.get(mobile);
+  if (pending) return pending;
+  const sending = request('/api/v1/vendor/auth/send-otp', {mobile}, 15_000)
+    .then(() => undefined)
+    .finally(() => pendingSends.delete(mobile));
+  pendingSends.set(mobile, sending);
+  return sending;
 }
 
 /** Verify OTP and get auth token + vendor info. */
@@ -98,7 +107,7 @@ export async function fetchVendorHome(): Promise<VendorHomeData> {
     `${config1.API_HOST}/api/v1/vendor/home`,
   );
 
-  if (!data.success || !data.data) {
+  if (data.success !== true || !data.data) {
     throw new Error(data.message || 'Failed to load home data');
   }
 

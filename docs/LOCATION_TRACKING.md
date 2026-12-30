@@ -22,7 +22,7 @@ See [all tracking conditions](./LOCATION_FETCH.md) for app states, permissions, 
 
 ### Current tracking policy
 
-- Tracking starts for a signed-in vendor once location permission is granted, **including outside shifts**. Android requires precise and background access. Logout or permission revocation stops the tracking session.
+- Tracking runs **including outside shifts**. Android requires precise and background access. Release builds also require an eligible [Home stage](LOCATION_FETCH.md#login-and-permission-conditions); debug builds do not filter by stage. Logout, revoked permission or loss of eligibility stops the tracking session.
 - In both debug and release, **one Android foreground service** requests balanced-power fixes every **2 minutes**, with or without a shift. This continues in the background and after swiping away the task while the service is running. A displacement of at least **100 m** from the last report counts as moving. Otherwise it reports the first usable fix after **10 minutes**. These are targets, not guaranteed delivery times.
 - Startup, resume, leaving the app and task removal request a quick fix unless one is in progress or the previous report is under 30 seconds old. Android can use a fix up to 30 seconds old or wait up to 6 seconds. If a reportable fix is worse than 50 m, the service tries one fresh high-accuracy fix for up to 6 more seconds before skipping it.
 - With a foreground JS listener the service forwards the fix for authenticated upload. The first fix waits for shift classification, not another GPS read. In the background or without a listener the service posts directly, using the saved token. Axios refreshes it while JS is available. Native HTTP alone cannot renew expired tokens or replay missed fixes.

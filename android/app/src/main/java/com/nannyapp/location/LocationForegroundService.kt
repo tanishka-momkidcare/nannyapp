@@ -49,6 +49,7 @@ class LocationForegroundService : Service(), Application.ActivityLifecycleCallba
         private const val KEY_API_BASE = "apiBaseUrl"
         private const val KEY_AUTH_TOKEN = "authToken"
         private const val KEY_SERVICE_ACTIVE = "serviceActive"
+        private const val KEY_STAGE_VERIFIED_VENDOR = "stageVerifiedVendor"
         private const val KEEPALIVE_WORK_NAME = "location_keepalive"
         private const val KEY_FENCE = "shiftFence"
 
@@ -73,6 +74,8 @@ class LocationForegroundService : Service(), Application.ActivityLifecycleCallba
             if (prefs.getString(KEY_VENDOR_ID, null) != vendorId) clearFence(context)
             prefs.edit()
                 .putString(KEY_VENDOR_ID, vendorId)
+                // Only the release tracking provider requires a verified Home stage before saving.
+                .putString(KEY_STAGE_VERIFIED_VENDOR, if (BuildConfig.DEBUG) null else vendorId)
                 .putString(KEY_API_BASE, apiBase)
                 .putString(KEY_AUTH_TOKEN, authToken)
                 .putBoolean(KEY_SERVICE_ACTIVE, true)
@@ -89,8 +92,10 @@ class LocationForegroundService : Service(), Application.ActivityLifecycleCallba
         /** Check if service should be running. */
         fun isConfigured(context: Context): Boolean {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val vendor = prefs.getString(KEY_VENDOR_ID, null)
             return prefs.getBoolean(KEY_SERVICE_ACTIVE, false) &&
-                !prefs.getString(KEY_VENDOR_ID, null).isNullOrBlank() &&
+                !vendor.isNullOrBlank() &&
+                (BuildConfig.DEBUG || prefs.getString(KEY_STAGE_VERIFIED_VENDOR, null) == vendor) &&
                 !prefs.getString(KEY_API_BASE, null).isNullOrBlank() &&
                 !prefs.getString(KEY_AUTH_TOKEN, null).isNullOrBlank() &&
                 ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==

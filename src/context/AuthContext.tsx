@@ -4,16 +4,19 @@ import {DeviceEventEmitter, NativeModules, Platform} from 'react-native';
 import {fetchVendorHome, logoutVendor} from '../services/authApi';
 import {resolveProfileImage} from '../services/profileImage';
 import type {NativeLocationModule} from '../services/location/types';
+import {checkLocationAccess, type LocationAccess} from '../services/location/permissions';
 import {addJobLocation} from '../services/jobLocationApi';
 import {ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, FORCE_SIGN_OUT_EVENT} from '../services/Axios';
 
 type SignInDetails = {name?: string; location?: string; termsAccepted: boolean};
+const TRACKING_STAGES = new Set(['Onboard', 'Not Available', 'Available', 'Engaged']);
 
 type AuthContextType = {
   isLoggedIn: boolean;
   isLoading: boolean;
   hasSeenOnboarding: boolean;
-  hasLocationPermission: boolean;
+  locationAccess: LocationAccess | null;
+  trackingEligible: boolean;
   hasJobLocation: boolean;
   vendorId: string | null;
   vendorMobile: string | null;
@@ -25,7 +28,7 @@ type AuthContextType = {
   signIn: (accessToken: string, refreshToken: string, vendorId: string, mobile: string, details?: SignInDetails) => Promise<void>;
   updateVendorLocation: (location: string) => Promise<void>;
   saveJobLocation: (address: string, latitude: number, longitude: number) => Promise<void>;
-  setHasLocationPermission: (val: boolean) => Promise<void>;
+  refreshLocationAccess: () => Promise<void>;
   setHasJobLocation: (val: boolean) => Promise<void>;
   signOut: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
@@ -35,7 +38,8 @@ const AuthContext = createContext<AuthContextType>({
   isLoggedIn: false,
   isLoading: true,
   hasSeenOnboarding: false,
-  hasLocationPermission: false,
+  locationAccess: null,
+  trackingEligible: false,
   hasJobLocation: false,
   vendorId: null,
   vendorMobile: null,
@@ -47,7 +51,7 @@ const AuthContext = createContext<AuthContextType>({
   signIn: async () => {},
   updateVendorLocation: async () => {},
   saveJobLocation: async () => {},
-  setHasLocationPermission: async () => {},
+  refreshLocationAccess: async () => {},
   setHasJobLocation: async () => {},
   signOut: async () => {},
   completeOnboarding: async () => {},
@@ -77,14 +81,19 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   const homeVersion = useRef(0);
   const [vendorLocation, setVendorLocation] = useState<string | null>(null);
   const [hasJobLocation, setHasJobLocationState] = useState(false);
-  const [hasLocationPermission, setHasLocationPermissionState] = useState(false);
+  const [locationAccess, setLocationAccess] = useState<LocationAccess | null>(null);
+  const permissionVersion = useRef(0);
+  const [verifiedTrackingVendor, setVerifiedTrackingVendor] = useState<string | null>(null);
+  const requiresStage = Platform.OS === 'android' && !__DEV__;
+  const trackingEligible = !requiresStage || (!!vendorId && verifiedTrackingVendor === vendorId);
 
   useEffect(() => {
     bootstrapAuth();
   }, []);
 
   // Removing the task destroys the React tree, not the signed-in session.
-  const trackingDisabled = !isLoading && (!isLoggedIn || !vendorId || !hasLocationPermission);
+  const trackingDisabled = !isLoading && (!isLoggedIn || !vendorId || !trackingEligible ||
+    (locationAccess !== null && locationAccess !== 'always'));
   useEffect(() => {
     if (Platform.OS !== 'android' || !trackingDisabled) return;
     const native: NativeLocationModule | undefined = NativeModules.NannyLocationModule;
@@ -95,7 +104,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
 
   async function bootstrapAuth() {
     try {
-      const [accessToken, onboarding, storedVendorId, storedMobile, storedName, storedLocation, storedHasJobLoc, storedHasLocPerm, acceptedBy] = await Promise.all([
+      const [accessToken, onboarding, storedVendorId, storedMobile, storedName, storedLocation, storedHasJobLoc, acceptedBy] = await Promise.all([
         AsyncStorage.getItem(ACCESS_TOKEN_KEY),
         AsyncStorage.getItem(STORAGE_KEYS.ONBOARDING),
         AsyncStorage.getItem(STORAGE_KEYS.VENDOR_ID),
@@ -103,7 +112,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         AsyncStorage.getItem(STORAGE_KEYS.VENDOR_NAME),
         AsyncStorage.getItem(STORAGE_KEYS.VENDOR_LOCATION),
         AsyncStorage.getItem(STORAGE_KEYS.HAS_JOB_LOCATION),
-        AsyncStorage.getItem(STORAGE_KEYS.HAS_LOCATION_PERMISSION),
         AsyncStorage.getItem(STORAGE_KEYS.TERMS_ACCEPTED_BY),
       ]);
       setIsLoggedIn(!!accessToken);
@@ -113,7 +121,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       setTermsAccepted(!!accessToken && !!storedVendorId && storedVendorId === acceptedBy);
       setVendorLocation(storedLocation);
       setHasJobLocationState(storedHasJobLoc === 'true');
-      setHasLocationPermissionState(storedHasLocPerm === 'true');
       setHasSeenOnboarding(onboarding === 'true' || !!accessToken);
       if (accessToken && onboarding !== 'true') {
         await AsyncStorage.setItem(STORAGE_KEYS.ONBOARDING, 'true');
@@ -131,9 +138,25 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
 
   const loadVendorHome = useCallback(async () => {
     const version = ++homeVersion.current;
-    const home = await fetchVendorHome();
-    if (home.vendor.id !== vendorId) throw new Error('Home vendor does not match the signed-in account');
+    let home;
+    try {
+      home = await fetchVendorHome();
+      if (home.vendor.id !== vendorId) throw new Error('Home vendor does not match the signed-in account');
+    } catch (error) {
+      if (requiresStage && version === homeVersion.current) {
+        setVerifiedTrackingVendor(null);
+        console.warn('[Location] Unable to verify vendor stage; tracking disabled');
+      }
+      throw error;
+    }
     if (version !== homeVersion.current) return home;
+    if (requiresStage) {
+      const {stage} = home.vendor;
+      if (typeof stage !== 'string' || !stage.trim()) {
+        console.warn('[Location] Expected a non-empty vendor.stage from the Home API; tracking disabled');
+      }
+      setVerifiedTrackingVendor(TRACKING_STAGES.has(stage) ? vendorId : null);
+    }
     const source = home.vendor.profileImage;
     if (source === null) {
       clearPhoto();
@@ -157,7 +180,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       });
     }
     return home;
-  }, [vendorId, clearPhoto]);
+  }, [vendorId, clearPhoto, requiresStage]);
 
   async function signIn(accessToken: string, refreshToken: string, newVendorId: string, mobile: string, details?: SignInDetails) {
     const pairs: [string, string][] = [
@@ -172,6 +195,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     if (details?.location) pairs.push([STORAGE_KEYS.VENDOR_LOCATION, details.location]);
     await AsyncStorage.multiSet(pairs);
     clearPhoto();
+    setVerifiedTrackingVendor(null);
     setVendorId(newVendorId);
     setVendorMobile(mobile);
     setVendorName(details?.name || null);
@@ -200,14 +224,21 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     setHasJobLocationState(true);
   }
 
-  async function setHasJobLocation(val: boolean) {
+  const setHasJobLocation = useCallback(async (val: boolean) => {
     await AsyncStorage.setItem(STORAGE_KEYS.HAS_JOB_LOCATION, val ? 'true' : 'false');
     setHasJobLocationState(val);
-  }
+  }, []);
 
-  const setHasLocationPermission = useCallback(async (val: boolean) => {
-    await AsyncStorage.setItem(STORAGE_KEYS.HAS_LOCATION_PERMISSION, val ? 'true' : 'false');
-    setHasLocationPermissionState(val);
+  const refreshLocationAccess = useCallback(async () => {
+    // The permission dialog can trigger an app resume before its request resolves.
+    const version = ++permissionVersion.current;
+    try {
+      const access = await checkLocationAccess();
+      if (version === permissionVersion.current) setLocationAccess(access);
+    } catch {
+      console.warn('[Location] Cannot verify location permission');
+      if (version === permissionVersion.current) setLocationAccess('none');
+    }
   }, []);
 
   async function signOut() {
@@ -231,13 +262,15 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       STORAGE_KEYS.HAS_JOB_LOCATION,
     ]);
     clearPhoto();
+    setVerifiedTrackingVendor(null);
     setVendorId(null);
     setVendorMobile(null);
     setVendorName(null);
     setTermsAccepted(false);
     setVendorLocation(null);
     setHasJobLocationState(false);
-    setHasLocationPermissionState(false);
+    permissionVersion.current++;
+    setLocationAccess(null);
     setIsLoggedIn(false);
   }, [clearPhoto]);
 
@@ -259,7 +292,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         isLoggedIn,
         isLoading,
         hasSeenOnboarding,
-        hasLocationPermission,
+        locationAccess,
+        trackingEligible,
         hasJobLocation,
         vendorId,
         vendorMobile,
@@ -271,7 +305,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         signIn,
         updateVendorLocation,
         saveJobLocation,
-        setHasLocationPermission,
+        refreshLocationAccess,
         setHasJobLocation,
         signOut,
         completeOnboarding,

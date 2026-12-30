@@ -119,10 +119,13 @@ blob paths use the VMS signed URL service. Signed URLs stay in memory only.
 
 ## Theme Support
 
-Both light and dark mode are supported automatically via `useColorScheme()`.
+At the bottom of **Profile**, below **My Account**, choose **Light** (default), **Dark**, or **System**.
+The app remembers the selection across restarts. Only System follows device appearance changes.
+The screen fades into the new palette over 200 ms. Reduced motion skips the fade and selector slide.
 
 - `ScreenWrapper` component wraps every screen with `SafeAreaView` + correct `StatusBar` style
-- `useTheme()` hook provides `{ colors, isDark }` everywhere
+- `useTheme()` provides `{ colors, isDark }`. The switcher uses `useThemePreference()` for
+  `{ themeMode, setThemeMode }` so switching to an equivalent palette does not repaint other screens.
 - Color tokens defined in `src/constants/colors.ts`
 
 ---
@@ -137,11 +140,23 @@ Both light and dark mode are supported automatically via `useColorScheme()`.
 ### Install & Run
 
 The app opens only after login: enter your mobile number, then the SMS OTP
-(`/api/v1/vendor/auth/send-otp` and `/verify-otp`). The API host is
+(`/api/v1/vendor/auth/send-otp` and `/verify-otp`). The OTP screen opens before
+the send request finishes. Verification and the resend countdown start only
+after confirmation. Failed sends require a manual retry. Type or paste the
+six-digit OTP. The app does not read messages or request SMS access. The API host is
 `config.API_HOST` in `src/constants/config.ts`, currently a plain `http` address
 on the local network, so the phone must be able to reach that machine. Release
 builds block `http`, so switch to `https` before releasing. After the first login, the app
-asks for location permission and a job location before showing Home. Home shows
+asks for location permission and a job location before showing Home. On Android,
+**While using the app** is enough to continue, including approximate location.
+With approximate access, search for the job area instead of saving a GPS fix.
+The last card in the **Action for you** carousel asks for location for nearby jobs.
+Tapping the reminder explains optional background access before the permission prompt or Settings.
+In Android release builds, this reminder and continuous tracking require
+`data.vendor.stage` from `GET /api/v1/vendor/home` to be exactly `Onboard`,
+`Not Available`, `Available` or `Engaged`. `category` does not determine eligibility.
+Debug builds do not filter by stage. See [location tracking](docs/LOCATION_FETCH.md).
+Reopening the app checks permission without opening Settings. Home shows
 `Location not set` when there is no job address. Tap **Job Location**, the
 pencil, or the address below the greeting to open the location editor.
 
@@ -158,20 +173,45 @@ sign out.
 ```sh
 npm install
 
-# Start Metro bundler
+# Start Metro and keep it running for debug builds
 npm start
 
-# Run on Android
+# Run on Android from a second terminal
 npm run android
 
-# Run in a browser at http://127.0.0.1:5173 (maps, place search and
-# SMS auto-read only work on the phone)
+# Run in a browser at http://127.0.0.1:5173 (maps and place search only work on the phone)
 npm run web
 
 # For wireless debugging
 adb connect <device-ip>:<port>
 adb reverse tcp:8081 tcp:8081
 ```
+
+Android debug builds load JavaScript from Metro. Do not place a generated
+`index.android.bundle` in `android/app/src/main/assets`: it can load stale
+code when Metro is unavailable. Gradle bundles JavaScript for release builds.
+
+### Smaller Android release APKs
+
+From the repository root in PowerShell:
+
+```powershell
+Set-Location .\android
+.\gradlew.bat :app:assembleRelease -PsplitApks=true
+```
+
+Share **one** APK from `android/app/build/outputs/apk/release/`:
+
+- `app-arm64-v8a-release.apk` for most modern Android phones.
+- `app-armeabi-v7a-release.apk` for older 32-bit ARM phones.
+- `app-universal-release.apk` if the CPU type is unknown. This includes both
+  ARM variants and x86/x86_64. Separate x86 and x86_64 APKs are also built.
+
+Omit `-PsplitApks=true` for a single optimized `app-release.apk`. R8 shrinks
+code and resources. Native libraries are compressed for download and extracted
+at install time, so installed size is larger. Only Ionicons is bundled from
+react-native-vector-icons; add any new icon fonts to `android/app/build.gradle`.
+These local releases use the debug key, not a production signing key.
 
 ---
 

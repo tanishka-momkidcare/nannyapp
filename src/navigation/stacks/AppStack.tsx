@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Platform,
   StyleSheet,
   View,
@@ -33,7 +34,6 @@ import {tabTransition} from '../tabTransition';
 import {TabBarVisibilityProvider, useTheme} from '../../context';
 import {LocationTrackingProvider} from '../../context/LocationTrackingContext';
 import {useAuth} from '../../context/AuthContext';
-import {checkBackgroundLocationReady} from '../../services/location/permissions';
 import type {AppStackParamList, BottomTabParamList} from '../types';
 
 const Tab = createBottomTabNavigator<BottomTabParamList>();
@@ -55,87 +55,60 @@ function BottomTabs() {
   );
 }
 
-/**
- * Protected stack — accessible only when user IS logged in.
- *
- * Single upfront resolution phase:
- *   1. Check actual device permissions (not just persisted flag)
- *   2. If permissions OK, check backend for existing job locations
- *   3. Only after both checks → render the correct screen (no flashing)
- *
- * Gate screens (conditional groups — no loopholes):
- *   - No "Always" location permission → LocationPermission
- *   - No job location on backend      → JobLocationSetup
- *   - Everything OK                   → MainTabs + other screens
- */
 export function AppStack() {
   const {
-    hasLocationPermission,
+    locationAccess,
     hasJobLocation,
     loadVendorHome,
-    setHasLocationPermission,
+    refreshLocationAccess,
     setHasJobLocation,
   } = useAuth();
   const {colors} = useTheme();
-  const [gate, setGate] = useState<'permissions' | 'locations' | 'ready'>('permissions');
+  const canEnter = locationAccess !== null && locationAccess !== 'none';
+  const [checkedLocations, setCheckedLocations] = useState(false);
 
-  // Single upfront check: permissions → API → done
   useEffect(() => {
-    let cancelled = false;
-
-    (async () => {
-      try {
-        // Step 1: Check actual device permissions
-        const permsOk = Platform.OS !== 'android' || await checkBackgroundLocationReady();
-        if (cancelled) return;
-
-        if (permsOk !== hasLocationPermission) {
-          await setHasLocationPermission(permsOk);
-          if (cancelled) return;
-        }
-
-        // Start tracking while the job-location lookup is pending, without flashing the editor.
-        if (permsOk && !hasJobLocation) {
-          setGate('locations');
-          try {
-            const home = await loadVendorHome();
-            if (cancelled) return;
-            const hasLoc = !!(
-              home.primaryLocation || home.secondaryLocations.length > 0
-            );
-            if (hasLoc) {
-              await setHasJobLocation(true);
-            }
-          } catch {
-            console.warn('[JobLocation] Could not check existing locations');
-          }
-        }
-      } finally {
-        if (!cancelled) setGate('ready');
+    void refreshLocationAccess();
+    if (Platform.OS !== 'android') return;
+    const sub = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      void refreshLocationAccess();
+      if (!__DEV__) {
+        loadVendorHome().catch(() => console.warn('[Home] Could not refresh vendor data on resume'));
       }
-    })();
+    });
+    return () => sub.remove();
+  }, [refreshLocationAccess, loadVendorHome]);
 
-    return () => {
-      cancelled = true;
-    };
-    // Only run once on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useEffect(() => {
+    if (!canEnter || hasJobLocation || checkedLocations) return;
+    let cancelled = false;
+    loadVendorHome().then(home => {
+      if (!cancelled && (home.primaryLocation || home.secondaryLocations.length > 0)) {
+        return setHasJobLocation(true);
+      }
+    }).catch(() => {
+      console.warn('[JobLocation] Could not check existing locations');
+    }).finally(() => {
+      if (!cancelled) setCheckedLocations(true);
+    });
+    return () => { cancelled = true; };
+  }, [canEnter, hasJobLocation, checkedLocations, loadVendorHome, setHasJobLocation]);
 
-  if (gate !== 'ready') {
+  if (locationAccess === null || (canEnter && !hasJobLocation && !checkedLocations)) {
     const loader = (
       <View style={[loadStyles.container, {backgroundColor: colors.background}]}>
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
-    return gate === 'permissions' ? loader : <LocationTrackingProvider>{loader}</LocationTrackingProvider>;
+    return locationAccess === null ? loader : <LocationTrackingProvider>{loader}</LocationTrackingProvider>;
   }
 
   return (
     <LocationTrackingProvider>
       {/* One quick fade (150ms) for every screen; Android's slides take 400ms. */}
       <Stack.Navigator screenOptions={{headerShown: false, animation: 'fade'}}>
-        {!hasLocationPermission ? (
+        {!canEnter ? (
           <Stack.Screen name="LocationPermission" component={LocationPermissionScreen} />
         ) : !hasJobLocation ? (
           <Stack.Group navigationKey="job-location-setup">

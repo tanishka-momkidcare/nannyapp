@@ -15,8 +15,7 @@ export function ComingSoon({heading, description, Icon}: Props) {
   const {colors, isDark} = useTheme();
   const {width} = useWindowDimensions();
   const scale = width / 390;
-  const accent = isDark ? '#A7ADFF' : '#6466E9';
-  const decoration = isDark ? '#494B80' : '#C9D2FA';
+  const decoration = {backgroundColor: colors.iconBlue, opacity: 0.2};
 
   return (
     <ScreenWrapper>
@@ -27,13 +26,13 @@ export function ComingSoon({heading, description, Icon}: Props) {
             width: 126 * scale,
             height: 119 * scale,
             borderRadius: 14 * scale,
-            backgroundColor: isDark ? '#242646' : '#EFF2FE',
+            backgroundColor: colors.iconCircleBackground,
             marginBottom: 70 * scale,
           }]}>
-          <View style={[styles.corner, {backgroundColor: decoration}]} />
-          <View style={[styles.dot, styles.topDot, {backgroundColor: decoration}]} />
-          <View style={[styles.dot, styles.bottomDot, {backgroundColor: isDark ? accent : '#4E46DD'}]} />
-          <Icon width={58 * scale} height={58 * scale} fill={accent} />
+          <View style={[styles.corner, decoration]} />
+          <View style={[styles.dot, styles.topDot, decoration]} />
+          <View style={[styles.dot, styles.bottomDot, {backgroundColor: colors.primary}]} />
+          <Icon width={58 * scale} height={58 * scale} fill={colors.iconBlue} />
         </View>
         <Text accessibilityRole="header" style={[styles.heading, {color: colors.text}]}>
           {heading}

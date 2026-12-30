@@ -7,4 +7,5 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# Add any project specific keep options here:
+# react-native-config reads these fields by name at runtime.
+-keep class com.nannyapp.BuildConfig { *; }

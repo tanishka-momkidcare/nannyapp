@@ -72,14 +72,14 @@ export function TermsSheet({visible, onClose, terms, subtitle = 'Refer & Earn Te
       header={
         <View style={[styles.header, {backgroundColor: card}]}>
           <Text accessibilityRole="header" style={[styles.title, {color: colors.text}]}>नियम और शर्तें</Text>
-          <Text style={styles.eyebrow}>{subtitle}</Text>
+          <Text style={[styles.eyebrow, {color: colors.textBlue}]}>{subtitle}</Text>
         </View>
       }>
       <View style={[styles.terms, {backgroundColor: card}]}>
         {terms.map(term => (
           <View key={term} style={styles.term}>
-            <View style={styles.tick}>
-              <Glyph name="check" size={scaleFont(12)} color="#5B5FE0" />
+            <View style={[styles.tick, {backgroundColor: colors.iconCircleBackground}]}>
+              <Glyph name="check" size={scaleFont(12)} color={colors.iconBlue} />
             </View>
             <Text style={[styles.termText, {color: colors.text}]}>{term}</Text>
           </View>
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
   closeInHeader: {top: Spacing.lg},
   flex: {flex: 1, minWidth: 0},
   title: {...Typography.h2},
-  eyebrow: {...Typography.caption, fontWeight: '700', color: '#3D49A6'},
+  eyebrow: {...Typography.caption, fontWeight: '700'},
   note: {...Typography.caption, marginTop: Spacing.xs, maxWidth: scaleFont(180)},
 
   terms: {padding: Spacing.lg, gap: Spacing.lg, borderRadius: 24},
@@ -232,7 +232,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#E8EAFB',
   },
   termText: {...Typography.body, fontWeight: '500', flex: 1},
 

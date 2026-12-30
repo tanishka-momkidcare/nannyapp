@@ -3,7 +3,6 @@ import {AppState, DeviceEventEmitter, NativeModules, Platform} from 'react-nativ
 import {getCurrentPosition} from '../services/location/currentPosition';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  checkBackgroundLocationReady,
   DEFAULT_TRACKING_CONFIG,
   fetchActiveShift,
   hasMovedSignificantly,
@@ -45,7 +44,7 @@ const LocationTrackingContext = createContext<LocationTrackingContextType>({
 });
 
 export function LocationTrackingProvider({children}: {children: React.ReactNode}) {
-  const {vendorId, hasLocationPermission, setHasLocationPermission} = useAuth();
+  const {vendorId, locationAccess, trackingEligible} = useAuth();
   const [trackingState, setTrackingState] = useState(locationTrackingEngine.getState());
   const [activeShift, setActiveShift] = useState<ShiftAssignment | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
@@ -53,7 +52,7 @@ export function LocationTrackingProvider({children}: {children: React.ReactNode}
   const [sendCount, setSendCount] = useState(0);
   const shiftRef = useRef<ShiftAssignment | null>(null);
   const shiftVersion = useRef(0);
-  const enabled = !!vendorId && hasLocationPermission;
+  const enabled = !!vendorId && trackingEligible && locationAccess === 'always';
 
   const startShift = useCallback(async (shift: ShiftAssignment) => {
     if (!enabled || shift.nannyId !== vendorId || !shift.shiftId ||
@@ -102,18 +101,6 @@ export function LocationTrackingProvider({children}: {children: React.ReactNode}
       sub.remove();
     };
   }, [activeShift, endShift]);
-
-  useEffect(() => {
-    if (!enabled || Platform.OS !== 'android') return;
-    const sub = AppState.addEventListener('change', state => {
-      if (state === 'active') {
-        checkBackgroundLocationReady().then(ready => {
-          if (!ready) return setHasLocationPermission(false);
-        }).catch(() => console.warn('[Location] Cannot verify location permission'));
-      }
-    });
-    return () => sub.remove();
-  }, [enabled, setHasLocationPermission]);
 
   useEffect(() => {
     if (!enabled || !vendorId) return;

@@ -45,12 +45,21 @@ is a separate control in the notification panel.
 | Condition | Result |
 | --- | --- |
 | Welcome, sign-in or OTP screen; no signed-in vendor | No automatic tracking. |
-| Signed in with a vendor ID, access token and required permissions | Tracking can start **before** the job-location lookup finishes. A saved job address and an active shift are not prerequisites. |
-| Approximate location only, precise access denied, or Android 10+ set to “While using the app” | The Android permission gate stays closed. Grant precise location and “Allow all the time”. Android versions before 10 do not require a separate background grant. |
+| Signed in with a vendor ID, access token and required permissions | Debug tracking can start before the job-location lookup finishes. Android release builds wait for the signed-in vendor's Home stage. Neither a saved job address nor an active shift is required for tracking. |
+| Android release stage check | Only `Onboard`, `Not Available`, `Available` and `Engaged` in `GET /api/v1/vendor/home` → `data.vendor.stage` allow continuous tracking, shift tracking and the Home permission warning. The match is exact. `category` is not used. `Qualified` and other stages still have normal Home access. |
+| No foreground location permission | Request access in the app first. If Android blocks the prompt, show steps and a button for opening Settings. |
+| “While using the app” (including approximate) | Users can finish job-location setup and open Home, including on restart. Approximate access supports manual job-area search, not GPS address selection. Home offers optional background access: an in-app prompt on Android 10 or instructions with a Settings button on newer Android. Continuous tracking and shift creation still need precise and background access. Before Android 10, precise access includes background access. |
 | Permission revoked later | The service checks permission before delivery; the app rechecks on resume. Restore permission and reopen the app to resume tracking. |
 | Physical activity permission denied | Regular tracking continues. A shift can still start if this is the only missing permission, but motion-triggered checks are unavailable. |
 | Logout, forced sign-out, or no valid session after startup | The app stops the service, clears its saved configuration and fences, and cancels periodic recovery. Closing the screens alone does not do this. |
 | Device location switched off | Permission alone cannot supply a fresh position. Turn device location back on. A recent cached reading may still be available briefly. |
+
+Release builds recheck on app open, resume and Home refresh. A failed check,
+invalid stage or account mismatch disables tracking and hides the warning.
+While the app is closed, the Android service and boot/keepalive recovery use
+the last release approval for that vendor, not a new request on each upload.
+Changes made while closed take effect on the next check. Older or debug-only
+service configurations cannot authorize release tracking.
 
 ## Which readings get sent?
 

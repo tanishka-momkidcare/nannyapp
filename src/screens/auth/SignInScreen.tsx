@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   Dimensions,
   StatusBar,
   StyleSheet,
@@ -9,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { AuthFormScrollView } from './AuthFormScrollView';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -28,7 +27,6 @@ import { Button } from '../../components/Button';
 import { useTheme } from '../../context';
 import { FontSizes, BorderRadius, Spacing } from '../../constants';
 import { GreyLockIcon } from '../../assets/images/GreyLockIcon';
-import { sendOtp } from '../../services/authApi';
 import { TermsAgreement } from './TermsAgreement';
 
 const { width } = Dimensions.get('window');
@@ -40,24 +38,16 @@ export function SignInScreen({ navigation }: Props) {
   const [phone, setPhone] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
-  const [sending, setSending] = useState(false);
+  const [openingOtp, setOpeningOtp] = useState(false);
+  const canSubmit = phone.trim().length === 10 && agreed && !openingOtp;
 
-  async function handleSendOTP() {
-    if (phone.trim().length < 10 || !agreed || sending) {
-      return;
-    }
-    setSending(true);
-    try {
-      await sendOtp(phone.trim());
-      navigation.navigate('OTPVerification', { phone: phone.trim(), termsAccepted: agreed });
-    } catch (err: any) {
-      Alert.alert('त्रुटि', err.message || 'OTP भेजने में समस्या हुई। कृपया पुनः प्रयास करें।');
-    } finally {
-      setSending(false);
-    }
+  useEffect(() => navigation.addListener('focus', () => setOpeningOtp(false)), [navigation]);
+
+  function handleSendOTP() {
+    if (!canSubmit || !navigation.isFocused()) return;
+    setOpeningOtp(true);
+    navigation.navigate('OTPVerification', { phone: phone.trim(), termsAccepted: agreed });
   }
-
-  const canSubmit = phone.length >= 10 && agreed && !sending;
 
   return (
     <SafeAreaView
@@ -68,14 +58,7 @@ export function SignInScreen({ navigation }: Props) {
         backgroundColor={colors.background}
       />
 
-      <KeyboardAwareScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        enableOnAndroid={true}
-        bounces={false}
-        alwaysBounceVertical={false}
-      >
+      <AuthFormScrollView>
         <View style={styles.heroSection}>
           <View style={styles.heroImageWrap}>
             <LoginScreenMomWithBaby width={width * 0.8} height={width * 0.62} />
@@ -142,6 +125,7 @@ export function SignInScreen({ navigation }: Props) {
         {/* ── Send OTP button ── */}
         <Button
           label="OTP भेजें"
+          loading={openingOtp}
           arrow
           disabled={!canSubmit}
           icon={<GreyLockIcon width={15} height={15} color={canSubmit ? '#FFFFFF' : undefined} />}
@@ -150,14 +134,13 @@ export function SignInScreen({ navigation }: Props) {
         />
         <TouchableOpacity
           accessibilityRole="link"
-          disabled={sending}
           style={styles.signUp}
           onPress={() => navigation.navigate('SignUp')}>
           <Text style={[styles.signUpText, {color: colors.textBlue}]}>
             नया खाता बनाएं (Sign Up)
           </Text>
         </TouchableOpacity>
-      </KeyboardAwareScrollView>
+      </AuthFormScrollView>
 
       {/* ── Bottom-right decorative icon ── */}
       <BottomRightDecoration
@@ -182,10 +165,6 @@ const styles = StyleSheet.create({
   logoMain: {
     paddingHorizontal: 24,
     marginTop: -50,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingBottom: 40,
   },
 
   /* ── Hero ── */
@@ -226,7 +205,7 @@ const styles = StyleSheet.create({
   phoneRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: BorderRadius.button,
+    borderRadius: BorderRadius.container,
     marginHorizontal: Spacing.lg,
     borderWidth: 0,
   },

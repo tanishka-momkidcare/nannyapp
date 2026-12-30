@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {getCurrentJobLocation, getCurrentPosition} from '../../services/location/currentPosition';
+import {isApproximateOnly} from '../../services/location/permissions';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActivityIndicator,
@@ -109,7 +110,8 @@ async function clearRecents() {
 export function EditLocationScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList, 'EditLocation'>>();
   const {colors, isDark} = useTheme();
-  const {saveJobLocation, hasJobLocation} = useAuth();
+  const {saveJobLocation, hasJobLocation, locationAccess} = useAuth();
+  const searchOnly = isApproximateOnly(locationAccess);
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlacePrediction[]>([]);
@@ -127,15 +129,24 @@ export function EditLocationScreen() {
   useEffect(() => {
     const focusTimer = setTimeout(() => inputRef.current?.focus(), 250);
     void loadRecents().then(setRecents);
-    getCurrentPosition().then(({coords}) => {
-      anchor.current = {lat: coords.latitude, lng: coords.longitude};
-    }).catch(() => console.warn('[JobLocation] Search proximity unavailable'));
     return () => {
       clearTimeout(focusTimer);
       if (debounceRef.current) clearTimeout(debounceRef.current);
       searchVersion.current += 1;
     };
   }, []);
+
+  useEffect(() => {
+    if (searchOnly) return;
+    let active = true;
+    getCurrentPosition().then(({coords}) => {
+      if (active) anchor.current = {lat: coords.latitude, lng: coords.longitude};
+    }).catch(() => console.warn('[JobLocation] Search proximity unavailable'));
+    return () => {
+      active = false;
+      anchor.current = null;
+    };
+  }, [searchOnly]);
 
   async function selectLocation(resolve: () => Promise<{label: string; lat: number; lng: number; recent?: RecentSearch}>) {
     if (pending.current) return;
@@ -238,7 +249,7 @@ export function EditLocationScreen() {
         </View>
       </View>
 
-      <TouchableOpacity
+      {!searchOnly && <TouchableOpacity
         style={[
           s.gpsCard,
           {
@@ -261,7 +272,7 @@ export function EditLocationScreen() {
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-      </TouchableOpacity>
+      </TouchableOpacity>}
 
       {showRecents ? (
         <View style={s.listWrap}>
@@ -353,7 +364,7 @@ const s = StyleSheet.create({
   searchBox: {
     flex: 1,
     height: 48,
-    borderRadius: BorderRadius.button,
+    borderRadius: BorderRadius.container,
     borderWidth: 1,
     paddingHorizontal: 12,
     flexDirection: 'row',

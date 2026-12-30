@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Animated,
   Dimensions,
   Image,
   LayoutChangeEvent,
+  Linking,
+  PermissionsAndroid,
   Platform,
   StatusBar,
   StyleSheet,
@@ -23,13 +26,14 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { AppStackParamList } from '../../navigation/types';
 import { FontSizes, Spacing, Layout, BorderRadius, scaleFont, scaleLineHeight, Typography } from '../../constants';
 import { ProfilePhoto } from '../../components/ProfilePhoto';
-import type { VendorHomeLocation } from '../../services/authApi';
+import type { VendorHomeData, VendorHomeLocation } from '../../services/authApi';
 import { MKCLogo } from '../../assets/images/MKCLogo';
 import { MKCLogoIconBlue } from '../../assets/images/MKCLogoIconBlue';
 import { BlurEllipse, SoftCircle } from '../../components';
 import { JobApplicationSheet } from '../../components/JobApplicationSheet';
 import { Breathe, Reveal } from '../../components/Motion';
 import { FaqItem } from '../../components/FaqItem';
+import { Glyph } from '../../components/Glyph';
 import type { JobCategoryInfo } from '../../components/JobApplicationSheet';
 import { LoginScreenBottomIcon } from '../../assets/images/LoginScreenBottomIcon';
 import ProfileIcon from '../../assets/icons/profileTab.svg';
@@ -39,6 +43,7 @@ import actionCaregiver from '../../assets/actionCaregiver.webp';
 import { SupportBanner } from '../../components/SupportBanner';
 import { LoopCarousel } from '../../components/LoopCarousel';
 import insuranceMother from '../../assets/insuranceMother.webp';
+import GiftPop from '../../assets/giftPop.svg';
 import japaIcon from '../../assets/JapaIcon.png';
 import nannyIcon from '../../assets/nannyIcon.png';
 import babySitterIcon from '../../assets/babySitterIcon.png';
@@ -115,6 +120,16 @@ const ACTION_CARDS: ActionCard[] = [
   },
 ];
 
+const ACTION_CARDS_WITH_LOCATION: ActionCard[] = [
+  ...ACTION_CARDS,
+  {
+    id: 'location',
+    title: 'लोकेशन की अनुमति दें',
+    description: 'आस-पास काम ढूँढने के लिए\nAllow location for nearby jobs',
+    cta: 'अनुमति दें',
+  },
+];
+
 const JOB_CATEGORIES = [
   { title: 'जापा', subtitle: 'Japa', categoryKey: 'japa', icon: japaIcon, light: '#F3F4F9', dark: '#1B2838' },
   { title: 'नैनी', subtitle: 'Nanny', categoryKey: 'nanny', icon: nannyIcon, light: '#FEF5F6', dark: '#2A1B1E' },
@@ -125,33 +140,23 @@ const JOB_CATEGORIES = [
 const MBM_CATEGORY: JobCategoryInfo = {
   title: 'माँ-शिशु मालिश',
   subtitle: 'MBM',
-  categoryKey: null,
+  categoryKey: 'mbm',
 };
-
-function ReferralIcon({ color }: { color: string }) {
-  return (
-    <Svg width={scaleFont(34)} height={scaleFont(34)} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-      <Circle cx={8.5} cy={7} r={4} />
-      <Path d="M20 8v6M17 11h6" />
-    </Svg>
-  );
-}
 
 const BENEFIT_SLIDES = [
   {
     id: 'insurance',
     title: 'चिकित्सा बीमा सुविधा',
     subtitle: 'आपकी सुरक्षा हमारे लिए महत्वपूर्ण है',
-    desc: 'बीमा की जानकारी और सहायता के विकल्प यहाँ देखें',
-    cta: 'बीमा देखें',
+    desc: 'बीमा की पूरी जानकारी और क्लेम का तरीका यहाँ देखें',
+    cta: 'और देखें',
     image: insuranceMother,
   },
   {
     id: 'referral',
-    title: '₹1000 तक बोनस कमाएं!',
-    subtitle: 'अपनी सहेली को हमारे साथ काम दिलवाएं और बोनस पाएं।',
-    desc: null,
+    title: '₹1000 तक बोनस',
+    subtitle: 'अपनी सहेली को काम दिलवाएं',
+    desc: 'अपनी सहेली को हमारे साथ जोड़ें और हर सफल जॉइनिंग पर बोनस पाएं',
     cta: 'रेफर करें',
     image: null,
   },
@@ -271,7 +276,10 @@ function JobTypeCard({
 
 export function HomeScreen() {
   const { colors, isDark } = useTheme();
-  const { vendorName, vendorMobile, vendorLocation, updateVendorLocation, loadVendorHome } = useAuth();
+  const {
+    vendorName, vendorMobile, vendorLocation, updateVendorLocation, loadVendorHome,
+    locationAccess, refreshLocationAccess, trackingEligible,
+  } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const { handleScroll, show } = useTabBarVisibility();
   const insets = useSafeAreaInsets();
@@ -312,18 +320,61 @@ export function HomeScreen() {
     setExpandedFaq(prev => (prev === index ? null : index));
   }, []);
   const reveal = { scrollY, viewportHeight, reduceMotion };
-  const [homeVendorName, setHomeVendorName] = useState<string | null>(null);
-  const [vendorCategory, setVendorCategory] = useState<string | null>(null);
+  const [homeVendor, setHomeVendor] = useState<VendorHomeData['vendor'] | null>(null);
   const [primaryLocation, setPrimaryLocation] = useState<VendorHomeLocation | null>(null);
   const [jobSheetVisible, setJobSheetVisible] = useState(false);
   const [jobSheetHours, setJobSheetHours] = useState<'24-hours' | '10-hours'>('24-hours');
   const [jobSheetCategory, setJobSheetCategory] = useState<JobCategoryInfo | undefined>(undefined);
   const mutedText = isDark ? colors.textSecondary : colors.textMuted;
-  const offerText = isDark ? colors.text : '#2D3142';
-  const displayName = homeVendorName || vendorName || vendorMobile;
+  const displayName = homeVendor?.firstName || vendorName || vendorMobile;
+  const vendorCategory = homeVendor?.category;
+  const name = [homeVendor?.firstName?.trim(), homeVendor?.lastName?.trim()].filter(Boolean).join(' ') || vendorName?.trim();
+  const phone = homeVendor?.mobile?.trim() || vendorMobile?.trim();
+  const email = homeVendor?.email?.trim();
+  const mbmGreen = isDark ? '#A6D9AE' : '#4F7A57';
   const avatarInitial = displayName?.charAt(0).toUpperCase();
   const address = primaryLocation?.address || vendorLocation;
   const locationLabel = address || 'Location not set';
+  const showLocationReminder = trackingEligible && (locationAccess === 'foreground' || locationAccess === 'approximate');
+  const actionCards = showLocationReminder ? ACTION_CARDS_WITH_LOCATION : ACTION_CARDS;
+  const warningColor = isDark ? '#FFD483' : '#855306';
+
+  const backgroundLocationNotice = 'लॉग इन रहने पर Momkidcare को आपकी लोकेशन मिलती रहती है, ऐप इस्तेमाल न करने पर भी।';
+
+  function offerBackgroundLocation() {
+    if (Number(Platform.Version) === 29) {
+      Alert.alert('लोकेशन की अनुमति', backgroundLocationNotice, [
+        { text: 'अभी नहीं', style: 'cancel' },
+        { text: 'आगे बढ़ें (Continue)', onPress: requestBackgroundLocation },
+      ]);
+      return;
+    }
+    showLocationSettings();
+  }
+
+  async function requestBackgroundLocation() {
+    try {
+      const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION);
+      if (result === PermissionsAndroid.RESULTS.GRANTED) await refreshLocationAccess();
+      if (result !== PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) return;
+    } catch {
+      console.warn('[Location] Background permission request failed');
+    }
+    showLocationSettings();
+  }
+
+  function showLocationSettings() {
+    Alert.alert(
+      'हमेशा लोकेशन कैसे चालू करें?',
+      `${backgroundLocationNotice}\n\n“सेटिंग्स खोलें” दबाएँ। फिर:\n\n1. अनुमतियाँ (Permissions) दबाएँ।\n2. लोकेशन (Location) दबाएँ।\n3. “हमेशा अनुमति दें” (Allow all the time) चुनें।\n4. वापस का बटन दबाकर ऐप में लौटें।`,
+      [
+        { text: 'अभी नहीं', style: 'cancel' },
+        { text: 'सेटिंग्स खोलें', onPress: () => Linking.openSettings().catch(() => {
+          Alert.alert('सेटिंग्स नहीं खुलीं', 'फ़ोन में Momkidcare के आइकन को दबाकर रखें और ऐप की जानकारी (ⓘ) खोलें।');
+        }) },
+      ],
+    );
+  }
 
   function openJobCategory(category: JobCategoryInfo) {
     setJobSheetCategory(category);
@@ -333,11 +384,10 @@ export function HomeScreen() {
   const loadHomeData = useCallback(async () => {
     try {
       const home = await loadVendorHome();
-      setHomeVendorName(home.vendor.firstName || null);
+      setHomeVendor(home.vendor);
       if (__DEV__ && home.vendor.category !== null && typeof home.vendor.category !== 'string') {
         console.warn('[HomeScreen] vendor.category is missing from the home response');
       }
-      setVendorCategory(home.vendor.category);
       setPrimaryLocation(home.primaryLocation);
       if (home.primaryLocation && home.primaryLocation.address !== vendorLocation) {
         await updateVendorLocation(home.primaryLocation.address);
@@ -472,7 +522,8 @@ export function HomeScreen() {
 
         {/* ── Action Cards Carousel ── */}
         <LoopCarousel
-          data={ACTION_CARDS}
+          key={actionCards.length}
+          data={actionCards}
           keyOf={item => item.id}
           interval={ACTION_CARD_WIDTH + ACTION_INSET}
           autoPlayMs={reduceMotion ? undefined : SLIDE_EVERY_MS}
@@ -505,8 +556,16 @@ export function HomeScreen() {
                   <Text style={[styles.actionDesc, { color: mutedText }]}>
                     {item.description}
                   </Text>
-                  <Breathe reduceMotion={reduceMotion} style={styles.actionCtaPulse}>
-                    <TouchableOpacity style={styles.actionCta} activeOpacity={0.7}>
+                  <Breathe reduceMotion={reduceMotion || slidesPaused} style={styles.actionCtaPulse}>
+                    <TouchableOpacity
+                      style={styles.actionCta}
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel={item.id === 'location' ? item.title : undefined}
+                      onPress={item.id === 'location' ? offerBackgroundLocation : undefined}>
+                      {item.id === 'location' && (
+                        <Glyph name="warning" size={scaleFont(18)} color={warningColor} />
+                      )}
                       <Text style={[styles.actionCtaText, { color: colors.textDark }]}>{item.cta}</Text>
                       <ChevronRight color={colors.textDark} />
                     </TouchableOpacity>
@@ -543,18 +602,32 @@ export function HomeScreen() {
           </View>
           <TouchableOpacity
             accessibilityRole="button"
-            style={[styles.jobCategoryCard, styles.mbmCard, isDark && styles.mbmCardDark]}
+            style={[styles.mbmCard, isDark && styles.mbmCardDark]}
             activeOpacity={0.8}
             onPress={() => openJobCategory(MBM_CATEGORY)}>
             <Image source={mbmIcon} style={styles.mbmIcon} resizeMode="contain" accessible={false} />
             <View style={styles.mbmContent}>
-              <Text style={[styles.jobCategoryTitle, { color: mutedText }]}>
-                {MBM_CATEGORY.title} <Text style={styles.jobCategorySubtitle}>({MBM_CATEGORY.subtitle})</Text>
-              </Text>
+              <View style={styles.mbmTitleRow}>
+                <Text style={[Typography.notoHeading5, {color: colors.text}]}>
+                  {MBM_CATEGORY.title} <Text style={[styles.jobCategorySubtitle, {color: mutedText}]}>({MBM_CATEGORY.subtitle})</Text>
+                </Text>
+                <Text style={styles.mbmNew}>नया</Text>
+              </View>
               <Text style={[styles.mbmDescription, { color: mutedText }]}>
                 डिलीवरी के बाद माँ और नवजात शिशु की मालिश
               </Text>
+              <View style={styles.mbmTags}>
+                <View style={[styles.mbmTag, {backgroundColor: colors.card}]}>
+                  <Glyph name="clock" size={scaleFont(12)} color={mbmGreen} />
+                  <Text style={[styles.mbmTagText, {color: mbmGreen}]}>1–2 घंटे की विज़िट</Text>
+                </View>
+                <View style={[styles.mbmTag, {backgroundColor: colors.card}]}>
+                  <Glyph name="home" size={scaleFont(12)} color={mbmGreen} />
+                  <Text style={[styles.mbmTagText, {color: mbmGreen}]}>घर पर काम</Text>
+                </View>
+              </View>
             </View>
+            <ChevronRight color={mbmGreen} />
           </TouchableOpacity>
         </View>
 
@@ -606,25 +679,17 @@ export function HomeScreen() {
             style={styles.benefitSlider}
             renderItem={({ item }) => {
               const isReferral = item.id === 'referral';
-              const content = (
-                <>
-                  {!isReferral && !isDark && (
+              return (
+                <View style={[styles.benefitOfferCard, isDark && {backgroundColor: colors.surface}]}>
+                  {!isDark && (
                     <SoftCircle size={scaleFont(320)} ringWidth={scaleFont(17)} style={styles.benefitOfferCircle} />
                   )}
-                  <View style={[styles.benefitOfferLeft, !isReferral && styles.insuranceContent]}>
-                    <Text style={[styles.benefitOfferTitle, { color: offerText }]}>{item.title}</Text>
-                    <Text style={[
-                      styles.benefitOfferSubtitle,
-                      isReferral && styles.referralSubtitle,
-                      { color: isReferral ? offerText : mutedText },
-                    ]}>
-                      {item.subtitle}
-                    </Text>
-                    {item.desc ? (
-                      <Text style={[styles.benefitOfferSubtitle, styles.benefitOfferDesc, { color: mutedText }]}>{item.desc}</Text>
-                    ) : null}
+                  <View style={styles.benefitOfferLeft}>
+                    <Text style={[styles.benefitOfferTitle, { color: colors.text }]}>{item.title}</Text>
+                    <Text style={[styles.benefitOfferSubtitle, {color: mutedText}]}>{item.subtitle}</Text>
+                    <Text style={[styles.benefitOfferSubtitle, styles.benefitOfferDesc, {color: mutedText}]}>{item.desc}</Text>
                     <TouchableOpacity
-                      style={[styles.benefitOfferBtn, { backgroundColor: colors.textBlue }]}
+                      style={[styles.benefitOfferBtn, { backgroundColor: colors.primary }]}
                       activeOpacity={0.8}
                       onPress={() => isReferral ? navigation.navigate('ReferEarn') : navigation.navigate('Insurance')}>
                       <Text numberOfLines={1} style={[styles.benefitOfferBtnText, { color: colors.textInverse }]}>{item.cta}</Text>
@@ -635,24 +700,10 @@ export function HomeScreen() {
                       <Image source={item.image} style={styles.fillImage} resizeMode="contain" accessible={false} />
                     </View>
                   ) : (
-                    <View pointerEvents="none" style={[styles.benefitOfferIconWrap, { backgroundColor: colors.iconCircleBackground }]}>
-                      <ReferralIcon color={colors.textBlue} />
+                    <View pointerEvents="none" style={styles.benefitGift}>
+                      <GiftPop width={scaleFont(112)} height={scaleFont(55)} />
                     </View>
                   )}
-                </>
-              );
-
-              if (isReferral) {
-                return (
-                  <LinearGradient colors={isDark ? [colors.surface, colors.cardInner] : ['#DAE4F9', '#FFFFFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.benefitOfferCard}>
-                    {content}
-                  </LinearGradient>
-                );
-              }
-
-              return (
-                <View style={[styles.benefitOfferCard, styles.insuranceCard, isDark && { backgroundColor: colors.surface }]}>
-                  {content}
                 </View>
               );
             }}
@@ -790,6 +841,7 @@ export function HomeScreen() {
         visible={jobSheetVisible}
         hoursType={jobSheetHours}
         jobCategory={jobSheetCategory}
+        applicant={{...(name && {name}), ...(phone && {phone}), ...(email && {email})}}
         vendorAddress={address || ''}
         onClose={() => { setJobSheetVisible(false); setJobSheetCategory(undefined); }}
       />
@@ -929,7 +981,6 @@ const styles = StyleSheet.create({
     ...Typography.body,
     flex: 1,
   },
-
   /* ── Section ── */
   sectionHeader: {
     paddingHorizontal: HP,
@@ -1066,27 +1117,47 @@ const styles = StyleSheet.create({
   },
   mbmCard: {
     flexDirection: 'row',
-    backgroundColor: '#F0F6F0',
-    paddingHorizontal: CATEGORY_GAP,
-    gap: scaleFont(12),
+    alignItems: 'center',
+    borderRadius: BorderRadius.md,
+    backgroundColor: '#EEF6EF',
+    padding: Layout.itemGap,
+    paddingRight: scaleFont(14),
+    gap: Layout.itemGap,
   },
   mbmCardDark: {
     backgroundColor: '#192D24',
   },
-  mbmIcon: {
-    width: scaleFont(55),
-    height: scaleFont(53),
-  },
+  mbmIcon: {width: scaleFont(54), height: scaleFont(54)},
   mbmContent: {
     flex: 1,
     alignItems: 'flex-start',
-    gap: Spacing.xs,
+    gap: scaleFont(3),
+  },
+  mbmTitleRow: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.sm},
+  mbmNew: {
+    backgroundColor: '#F36E36',
+    color: '#FFFFFF',
+    borderRadius: BorderRadius.md,
+    paddingHorizontal: scaleFont(7),
+    fontFamily: 'NotoSansDevanagari-SemiBold',
+    fontSize: FontSizes.xs,
+    lineHeight: scaleLineHeight(15),
   },
   mbmDescription: {
     fontSize: FontSizes.sm,
     fontFamily: 'NotoSansDevanagari-Medium',
     lineHeight: scaleLineHeight(16),
   },
+  mbmTags: {flexDirection: 'row', flexWrap: 'wrap', gap: scaleFont(6), marginTop: scaleFont(3)},
+  mbmTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: scaleFont(3),
+    borderRadius: BorderRadius.lg,
+  },
+  mbmTagText: {fontFamily: 'NotoSansDevanagari-Medium', fontSize: scaleFont(10.5), lineHeight: scaleLineHeight(14)},
   jobTypeList: {
     paddingHorizontal: HP,
     // Part of the job categories section.
@@ -1102,7 +1173,7 @@ const styles = StyleSheet.create({
   },
   jobTypeCard: {
     padding: Spacing.xs,
-    borderRadius: BorderRadius.button,
+    borderRadius: BorderRadius.container,
     borderWidth: 1,
     borderColor: '#A0CAFA',
   },
@@ -1175,17 +1246,14 @@ const styles = StyleSheet.create({
     gap: BENEFIT_GAP,
   },
   benefitOfferCard: {
-    borderRadius: Spacing.lg,
+    borderRadius: BorderRadius.xxl,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: Spacing.lg,
+    paddingLeft: scaleFont(22),
+    backgroundColor: '#E3EDFC',
     minHeight: Math.round(CARD_WIDTH / 2),
     width: CARD_WIDTH,
     overflow: 'hidden',
-  },
-  insuranceCard: {
-    paddingLeft: scaleFont(22),
-    backgroundColor: '#E3EDFC',
   },
   benefitOfferCircle: {
     position: 'absolute',
@@ -1196,17 +1264,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: scaleFont(14),
   },
-  insuranceContent: {
-    paddingTop: scaleFont(22),
-  },
-  benefitOfferIconWrap: {
-    width: scaleFont(60),
-    aspectRatio: 1,
-    borderRadius: BorderRadius.pill,
-    marginRight: Spacing.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  benefitGift: {alignSelf: 'flex-end', marginRight: Layout.itemGap, marginBottom: Spacing.hp},
   benefitOfferTitle: {
     ...SECTION_HEADING,
     lineHeight: scaleLineHeight(21),
@@ -1216,11 +1274,6 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     lineHeight: scaleLineHeight(17),
     letterSpacing: -0.6,
-  },
-  referralSubtitle: {
-    marginTop: Spacing.sm,
-    marginBottom: Spacing.xs,
-    letterSpacing: 0.17,
   },
   benefitOfferDesc: {
     marginTop: scaleFont(10),
@@ -1234,7 +1287,7 @@ const styles = StyleSheet.create({
     minHeight: scaleFont(36),
     paddingVertical: Spacing.xs,
     paddingHorizontal: scaleFont(14),
-    borderRadius: scaleFont(8),
+    borderRadius: BorderRadius.button,
   },
   // No negative letterSpacing here: Android under-measures it and wraps the label.
   benefitOfferBtnText: {
@@ -1405,7 +1458,7 @@ const styles = StyleSheet.create({
   },
   faqCard: {
     backgroundColor: '#ECF4FB80',
-    borderRadius: BorderRadius.button,
+    borderRadius: BorderRadius.container,
     overflow: 'hidden',
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,

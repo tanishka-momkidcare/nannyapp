@@ -15,7 +15,7 @@ const Axios = axios.create({
 });
 
 // Keep financial details, phone numbers and location data out of the logs.
-const isPrivate = (url = '') => /\/bank-accounts|\/referrals$|\/location\/|\/job-location\b|\/vendor\/(home|id-card)\b/.test(url);
+const isPrivate = (url = '') => /\/bank-accounts|\/referrals$|\/location\/|\/job-location\b|\/vendor\/(home|id-card|job-application)\b/.test(url);
 
 // ─── Request interceptor: attach access token + log ──────────────────────────
 Axios.interceptors.request.use(async (reqConfig) => {

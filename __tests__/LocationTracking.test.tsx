@@ -9,9 +9,10 @@ import {fetchActiveShift, uploadLocationBatch, type ShiftAssignment} from '../sr
 import {getCurrentPosition} from '../src/services/location/currentPosition';
 
 let mockPermission = true;
+let mockEligible = true;
 let mockVendor = 'one';
 jest.mock('../src/context/AuthContext', () => ({
-  useAuth: () => ({vendorId: mockVendor, hasLocationPermission: mockPermission}),
+  useAuth: () => ({vendorId: mockVendor, trackingEligible: mockEligible, locationAccess: mockPermission ? 'always' : 'foreground'}),
 }));
 jest.mock('../src/constants/config', () => ({config1: {API_HOST: 'https://example.test'}}));
 jest.mock('../src/services/Axios', () => ({
@@ -23,7 +24,6 @@ jest.mock('../src/services/location/locationApi', () => ({
 }));
 jest.mock('../src/services/location/permissions', () => ({
   checkShiftReadiness: async () => ({ready: true, missing: []}),
-  checkBackgroundLocationReady: async () => true,
 }));
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -68,6 +68,7 @@ beforeEach(async () => {
   jest.useFakeTimers();
   jest.clearAllMocks();
   mockPermission = true;
+  mockEligible = true;
   mockVendor = 'one';
   await AsyncStorage.clear();
   await AsyncStorage.setItem(ACCESS_TOKEN_KEY, 'first');
@@ -80,7 +81,23 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
-test('waits for permission, tracks off shift, refreshes credentials and detaches on revocation', async () => {
+test('even with always permission the engine and native configuration require stage eligibility', async () => {
+  mockEligible = false;
+  await act(async () => { renderer = ReactTestRenderer.create(tree()); });
+  expect(native.saveTrackingConfig).not.toHaveBeenCalled();
+  expect(native.startForegroundService).not.toHaveBeenCalled();
+  expect(Geolocation.getCurrentPosition).not.toHaveBeenCalled();
+  mockEligible = true;
+  await act(async () => renderer.update(tree()));
+  expect(native.startForegroundService).toHaveBeenCalledTimes(1);
+  mockEligible = false;
+  await act(async () => renderer.update(tree()));
+  await act(async () => { jest.advanceTimersByTime(600_000); });
+  expect(native.stopSignificantLocationChanges).toHaveBeenCalledTimes(1);
+  expect(uploadLocationBatch).toHaveBeenCalledTimes(1);
+});
+
+test('foreground-only access keeps tracking off until upgraded and detaches on downgrade', async () => {
   mockPermission = false;
   await act(async () => { renderer = ReactTestRenderer.create(tree()); });
   expect(native.startForegroundService).not.toHaveBeenCalled();

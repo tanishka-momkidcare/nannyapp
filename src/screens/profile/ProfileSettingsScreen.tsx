@@ -1,5 +1,7 @@
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
+  Animated,
+  Easing,
   LayoutAnimation,
   ScrollView,
   StyleSheet,
@@ -15,7 +17,7 @@ import {ScreenWrapper} from '../../components/ScreenWrapper';
 import {ScreenHeader} from '../../components/ScreenHeader';
 import {ProfilePhoto} from '../../components/ProfilePhoto';
 import {SupportBanner} from '../../components/SupportBanner';
-import {useAuth, useTheme} from '../../context';
+import {useAuth, useTheme, useThemePreference} from '../../context';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
 import {BorderRadius, FontSizes, Layout, Spacing, Typography, scaleFont, scaleLineHeight} from '../../constants';
 import type {AppStackParamList} from '../../navigation/types';
@@ -134,6 +136,64 @@ function ProfileCard() {
   );
 }
 
+const themeOptions = [
+  {mode: 'light', label: 'Light'},
+  {mode: 'dark', label: 'Dark'},
+  {mode: 'system', label: 'System'},
+] as const;
+const THEME_OPTION_WIDTH = Math.max(48, scaleFont(72));
+
+function ThemeSelector({reduceMotion}: {reduceMotion: boolean}) {
+  const {colors} = useTheme();
+  const {themeMode, setThemeMode} = useThemePreference();
+  const offset = themeOptions.findIndex(option => option.mode === themeMode) * THEME_OPTION_WIDTH;
+  const translateX = useRef(new Animated.Value(offset)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      translateX.setValue(offset);
+      return;
+    }
+    const slide = Animated.timing(translateX, {
+      toValue: offset,
+      duration: 140,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    slide.start();
+    return () => slide.stop();
+  }, [offset, reduceMotion, translateX]);
+
+  return (
+    <View style={styles.themeRow}>
+      <Text style={[Typography.body, {color: colors.text}]}>Theme</Text>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel="Theme"
+        style={styles.themeOptions}>
+        <View pointerEvents="none" style={[styles.themeTrack, {backgroundColor: colors.surface}]}>
+          <Animated.View style={[styles.themeIndicator, {backgroundColor: colors.primaryLight, transform: [{translateX}]}]} />
+        </View>
+        {themeOptions.map(({mode, label}) => {
+          const checked = themeMode === mode;
+          return (
+            <TouchableOpacity
+              key={mode}
+              accessibilityRole="radio"
+              accessibilityLabel={label}
+              accessibilityState={{checked}}
+              activeOpacity={0.75}
+              onPress={() => setThemeMode(mode)}
+              style={styles.themeOption}>
+              <Text style={[styles.themeLabel, {color: checked ? colors.text : colors.textSecondary}]}>{label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 type SectionProps = {
   title: string;
   variant: 'payments' | 'about' | 'account';
@@ -184,7 +244,7 @@ function SupportAndReferral({onRefer}: {onRefer: () => void}) {
       <SupportBanner style={styles.support} />
       <TouchableOpacity accessibilityRole="button" style={styles.referralAction} onPress={onRefer}>
         <LinearGradient
-          colors={isDark ? [colors.iconCircleBackground, colors.surface] : ['#DAE4F9', '#F6F8FD']}
+          colors={[colors.primaryLight, colors.surface]}
           start={{x: 0, y: 0}}
           end={{x: 1, y: 0}}
           style={styles.referral}>
@@ -192,7 +252,7 @@ function SupportAndReferral({onRefer}: {onRefer: () => void}) {
           <View style={[styles.bubble, styles.bottomBubble, {backgroundColor: colors.textBlue}]} />
           <View style={styles.flex}>
             <Text style={[styles.referralTitle, {color: colors.text}]}>रेफर करें और बोनस कमाएं</Text>
-            <Text style={[styles.referralText, isDark && {color: colors.textSecondary}]}>
+            <Text style={[styles.referralText, {color: isDark ? colors.textSecondary : colors.text}]}>
               अपनी सहेली को हमारे साथ काम दिलवाएं और बोनस पाएं।
             </Text>
           </View>
@@ -256,6 +316,7 @@ export function ProfileMenu({withTabBar}: MenuProps) {
           {label: 'लॉग आउट', Icon: LogoutIcon, size: 16, onPress: signOut},
           {label: 'मेरा अकाउंट डिलीट करें', Icon: DeleteIcon, size: 20},
         ]} />
+        <ThemeSelector reduceMotion={reduceMotion} />
       </ScrollView>
     </ScreenWrapper>
   );
@@ -266,7 +327,7 @@ const styles = StyleSheet.create({
   disabled: {opacity: 0.4},
   content: {paddingHorizontal: Spacing.lg, paddingTop: Spacing.md, paddingBottom: 48},
   tabContent: {paddingTop: Spacing.lg, paddingBottom: Spacing.tabBarSpace + Spacing.md},
-  card: {backgroundColor: '#F9F9F9', borderRadius: BorderRadius.button},
+  card: {backgroundColor: '#F9F9F9', borderRadius: BorderRadius.container},
   profile: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -306,6 +367,28 @@ const styles = StyleSheet.create({
   phone: {...Typography.caption, lineHeight: scaleLineHeight(16)},
   section: {marginTop: Layout.sectionGap},
   sectionTitle: {...Typography.body, fontSize: FontSizes.subtitle, letterSpacing: 0.3},
+  themeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: Layout.contentGap,
+  },
+  themeOptions: {flexDirection: 'row'},
+  themeTrack: {
+    ...StyleSheet.absoluteFillObject,
+    top: 5,
+    bottom: 5,
+    borderRadius: BorderRadius.button,
+  },
+  themeIndicator: {flex: 1, width: THEME_OPTION_WIDTH, borderRadius: BorderRadius.button},
+  themeOption: {
+    width: THEME_OPTION_WIDTH,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.sm,
+  },
+  themeLabel: {...Typography.bodyBold, fontSize: FontSizes.sm2, textAlign: 'center'},
   payments: {marginTop: Layout.itemGap, paddingVertical: Spacing.sm},
   about: {marginTop: Layout.itemGap, paddingVertical: Spacing.sm},
   account: {marginTop: Layout.itemGap, paddingVertical: Spacing.sm},
@@ -333,14 +416,14 @@ const styles = StyleSheet.create({
   referral: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: BorderRadius.button,
+    borderRadius: BorderRadius.container,
     overflow: 'hidden',
     paddingLeft: scaleFont(18),
     paddingRight: scaleFont(12),
     paddingVertical: Spacing.md,
   },
   referralTitle: {...Typography.bodyBold, fontSize: FontSizes.sm2, letterSpacing: -0.3},
-  referralText: {...Typography.caption, lineHeight: scaleLineHeight(15), letterSpacing: -0.4, color: '#2D3142'},
+  referralText: {...Typography.caption, lineHeight: scaleLineHeight(15), letterSpacing: -0.4},
   gift: {marginLeft: Spacing.md, marginRight: scaleFont(28)},
   bubble: {
     position: 'absolute',

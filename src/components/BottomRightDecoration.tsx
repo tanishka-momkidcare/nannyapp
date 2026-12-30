@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import { useTheme } from '../context/ThemeContext';
 
 export interface BottomRightDecorationProps {
   icon: React.ReactNode;
@@ -15,7 +16,7 @@ export interface BottomRightDecorationProps {
 
 export function BottomRightDecoration({
   icon,
-  blurColor = '#C5D0F9',
+  blurColor,
   blurRadiusX = 260,
   blurRadiusY = 240,
   bgBottom = -340,
@@ -23,6 +24,8 @@ export function BottomRightDecoration({
   iconBottom = -150,
   iconRight = -70,
 }: BottomRightDecorationProps) {
+  const { colors } = useTheme();
+  const tint = blurColor ?? colors.primaryLight;
   return (
     <View style={styles.bottomIconWrap} pointerEvents="none">
       <Svg
@@ -31,9 +34,9 @@ export function BottomRightDecoration({
         style={[styles.bottomIconBgSvg, { bottom: bgBottom, right: bgRight }]}>
         <Defs>
           <RadialGradient id="blurGradient" cx="50%" cy="50%" r="50%">
-            <Stop offset="0%" stopColor={blurColor} stopOpacity="0.8" />
-            <Stop offset="60%" stopColor={blurColor} stopOpacity="0.5" />
-            <Stop offset="100%" stopColor={blurColor} stopOpacity="0" />
+            <Stop offset="0%" stopColor={tint} stopOpacity="0.8" />
+            <Stop offset="60%" stopColor={tint} stopOpacity="0.5" />
+            <Stop offset="100%" stopColor={tint} stopOpacity="0" />
           </RadialGradient>
         </Defs>
         <Ellipse

@@ -5,7 +5,7 @@
  * Handles the differences between Android API levels and iOS.
  *
  * PERMISSION FLOW:
- *  1. LocationPermissionScreen (auth flow) → asks FINE_LOCATION + BACKGROUND_LOCATION
+ *  1. Login accepts either foreground grant. Home offers optional background access.
  *  2. When shift starts → checks if ACTIVITY_RECOGNITION is granted (Android 10+)
  *  3. If any permission missing → returns specific status so UI can prompt
  *
@@ -32,6 +32,11 @@ export interface LocationPermissions {
   activityRecognition: PermissionStatus;
 }
 
+async function checkBackgroundAccess(): Promise<boolean> {
+  return Number(Platform.Version) < 29 ||
+    PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION);
+}
+
 /** Check all location-related permissions without requesting them. */
 export async function checkAllPermissions(): Promise<LocationPermissions> {
   if (Platform.OS === 'ios') {
@@ -52,12 +57,7 @@ export async function checkAllPermissions(): Promise<LocationPermissions> {
 
   const apiLevel = Number(Platform.Version);
 
-  let bg = fine; // Before API 29, background was implied with fine location
-  if (apiLevel >= 29) {
-    bg = await PermissionsAndroid.check(
-      PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION,
-    );
-  }
+  const bg = fine && await checkBackgroundAccess();
 
   let activity = true; // Before API 29, no runtime permission needed
   if (apiLevel >= 29) {
@@ -96,21 +96,21 @@ export async function requestActivityRecognitionPermission(): Promise<Permission
   return 'DENIED';
 }
 
-/** Check if background location is available (needed for geofencing). */
-export async function checkBackgroundLocationReady(): Promise<boolean> {
-  if (Platform.OS === 'ios') return true;
+export type LocationAccess = 'none' | 'foreground' | 'always' | 'approximate' | 'approximateAlways';
 
-  const fine = await PermissionsAndroid.check(
-    PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-  );
-  if (!fine) return false;
+export function isApproximateOnly(access: LocationAccess | null) {
+  return access === 'approximate' || access === 'approximateAlways';
+}
 
-  const apiLevel = Number(Platform.Version);
-  if (apiLevel < 29) return true; // Background implied
-
-  return PermissionsAndroid.check(
-    PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION,
-  );
+export async function checkLocationAccess(): Promise<LocationAccess> {
+  if (Platform.OS !== 'android') return 'always';
+  const fine = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
+  if (!fine && !await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION)) {
+    return 'none';
+  }
+  const background = await checkBackgroundAccess();
+  if (!fine) return background ? 'approximateAlways' : 'approximate';
+  return background ? 'always' : 'foreground';
 }
 
 /**

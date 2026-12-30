@@ -26,7 +26,7 @@ import {ScreenHeader} from '../../components/ScreenHeader';
 import {useAuth, useTheme, useLocationTrackingContext} from '../../context';
 import Axios from '../../services/Axios';
 import {config1} from '../../constants/config';
-import {FontSizes, scaleLineHeight} from '../../constants';
+import {BorderRadius, Colors, FontSizes, scaleLineHeight} from '../../constants';
 
 const AUTO_REFRESH_MS = 30_000;
 
@@ -322,7 +322,7 @@ export function LocationDebugScreen() {
         </View>
 
         {/* Auto-Send Status */}
-        <View style={[s.connRow, {backgroundColor: sendCount > 0 ? '#052e16' : '#1a1a2e', marginTop: 6}]}>
+        <View style={[s.connRow, {backgroundColor: sendCount > 0 ? '#052e16' : Colors.dark.surface, marginTop: 6}]}>
           <View style={[s.connDot, {backgroundColor: sendCount > 0 ? '#22C55E' : '#F59E0B'}]} />
           <Text style={s.connText}>
             Auto-send: {sendCount} batches sent
@@ -359,7 +359,7 @@ export function LocationDebugScreen() {
         {/* Quick Actions */}
         <Text style={[s.sectionTitle, {color: colors.text}]}>Quick Actions</Text>
         <View style={s.buttonRow}>
-          <Btn label="Create Shift" color="#3B82F6" onPress={createTestShift} />
+          <Btn label="Create Shift" color={Colors.primary} onPress={createTestShift} />
           <Btn label="Send Location" color="#10B981" onPress={sendTestBatch} />
         </View>
         <View style={s.buttonRow}>
@@ -367,7 +367,7 @@ export function LocationDebugScreen() {
           <Btn label="GPS Burst" color="#F59E0B" onPress={triggerGPSBurst} />
         </View>
         <View style={s.buttonRow}>
-          <Btn label="Geofence ENTER" color="#8B5CF6" onPress={() => sendGeofenceBatch('ENTER')} />
+          <Btn label="Geofence ENTER" color={Colors.primary} onPress={() => sendGeofenceBatch('ENTER')} />
           <Btn label="Geofence EXIT" color="#EC4899" onPress={() => sendGeofenceBatch('EXIT')} />
         </View>
 
@@ -546,7 +546,7 @@ export function LocationDebugScreen() {
         </View>
 
         <Text style={[s.sectionTitle, {color: colors.text}]}>Engine State</Text>
-        <View style={[s.codeBlock, {backgroundColor: isDark ? '#1a1a2e' : '#f0f0f0'}]}>
+        <View style={[s.codeBlock, {backgroundColor: isDark ? colors.surface : '#f0f0f0'}]}>
           <Text style={[s.codeText, {color: colors.text}]}>{trackingState}</Text>
         </View>
 
@@ -655,7 +655,7 @@ function LocationCard({loc, colors, fmt, index}: {loc: LocationItem; colors: any
       </View>
       <View style={s.locMeta}>
         <Tag label={`${loc.accuracy.toFixed(0)}m`} color="#3B82F6" />
-        <Tag label={loc.activity} color="#8B5CF6" />
+        <Tag label={loc.activity} color={colors.textBlue} />
         <Tag label={loc.insideGeofence ? 'IN fence' : 'OUT fence'} color={loc.insideGeofence ? '#22C55E' : '#F59E0B'} />
         {loc.geofenceEvent && <Tag label={loc.geofenceEvent} color="#EC4899" />}
         {loc.battery != null && <Tag label={`${loc.battery}%`} color="#6B7280" />}
@@ -738,13 +738,13 @@ const s = StyleSheet.create({
 
   // Buttons
   buttonRow: {flexDirection: 'row', gap: 8, marginBottom: 8},
-  actionBtn: {flex: 1, padding: 13, borderRadius: 10, alignItems: 'center'},
+  actionBtn: {flex: 1, padding: 13, borderRadius: BorderRadius.button, alignItems: 'center'},
   btnText: {color: '#fff', fontWeight: '700', fontSize: FontSizes.sm},
 
   // Info
   infoBox: {padding: 10, borderRadius: 8, marginTop: 4},
   infoText: {fontSize: FontSizes.sm, fontWeight: '600'},
-  viewAll: {color: '#3B82F6', fontSize: FontSizes.sm2, fontWeight: '600', textAlign: 'center', paddingVertical: 8},
+  viewAll: {color: Colors.textBlue, fontSize: FontSizes.sm2, fontWeight: '600', textAlign: 'center', paddingVertical: 8},
 
   // Location Card
   locCard: {padding: 10, borderRadius: 10, marginBottom: 6},

@@ -149,11 +149,11 @@ export function ReferEarnScreen() {
                 {`अपनी सहेलियों को Momkidcare से जोड़ें। उनके कम से कम ${program.minimumWorkMonths} महीने सफलतापूर्वक काम करने और जांच के बाद बोनस मिलता है।`}
               </Text>
               <TouchableOpacity accessibilityRole="button" style={styles.link} onPress={() => setSheet('terms')}>
-                <Text style={[styles.terms, {color: colors.primary}]}>* नियम और शर्तें लागू (T&C Apply)</Text>
+                <Text style={[styles.terms, {color: colors.textBlue}]}>* नियम और शर्तें लागू (T&C Apply)</Text>
               </TouchableOpacity>
-              <TouchableOpacity accessibilityRole="button" style={styles.share} onPress={() => setSheet('refer')}>
-                <Glyph name="share" size={scaleFont(15)} color="#FFFFFF" />
-                <Text style={styles.shareText}>अपनी सहेली के साथ शेयर करें</Text>
+              <TouchableOpacity accessibilityRole="button" style={[styles.share, {backgroundColor: colors.primary}]} onPress={() => setSheet('refer')}>
+                <Glyph name="share" size={scaleFont(15)} color={colors.textInverse} />
+                <Text style={[Typography.bodyBold, {color: colors.textInverse}]}>अपनी सहेली के साथ शेयर करें</Text>
               </TouchableOpacity>
             </View>
 
@@ -271,9 +271,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: Spacing.md,
     borderRadius: BorderRadius.button,
-    backgroundColor: '#3CD186',
   },
-  shareText: {...Typography.bodyBold, color: '#FFFFFF'},
 
   card: {borderRadius: BorderRadius.xl, padding: Spacing.lg, boxShadow: '0 4px 16px rgba(0, 0, 0, 0.08)'},
   how: {marginTop: Spacing.xl, gap: Spacing.md},

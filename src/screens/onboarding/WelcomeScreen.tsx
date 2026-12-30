@@ -12,7 +12,7 @@ import {
 import LinearGradient from 'react-native-linear-gradient';
 import Svg, {Path} from 'react-native-svg';
 import {useAuth, useTheme} from '../../context';
-import {Spacing, Typography} from '../../constants';
+import {BorderRadius, Spacing, Typography} from '../../constants';
 import welcomeNanny from '../../assets/welcomeNanny.webp';
 import BlueShieldIcon from '../../assets/BlueShield.svg';
 import {MKCLogoIconBlue} from '../../assets/images/MKCLogoIconBlue';
@@ -41,10 +41,9 @@ export function WelcomeScreen() {
 
   return (
     <LinearGradient
-      // Sampled from the XD frame.
       colors={isDark
         ? [colors.background, colors.surface]
-        : ['#FCFDFF', '#F1F6FE', '#E5EFFD', '#D4E1FC', '#CAD7FA']}
+        : [colors.background, colors.onboardingBackground, colors.cardTinted, colors.primaryLight, colors.cardInner]}
       locations={isDark ? [0, 1] : [0, 0.24, 0.5, 0.76, 1]}
       start={{x: 0.62, y: 0}}
       end={{x: 0.38, y: 1}}
@@ -92,14 +91,14 @@ export function WelcomeScreen() {
           style={[
             st.absolute,
             st.button,
-            {left: 96 * s, top: 690 * s, width: 198 * s, height: 44 * s, borderRadius: 10 * s, gap: 8 * s},
+            {left: 96 * s, top: 690 * s, width: 198 * s, height: 44 * s, gap: 8 * s},
           ]}
           onPress={completeOnboarding}>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[Typography.notoHeading4, st.buttonText]}>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[Typography.notoHeading4, {color: colors.textInverse}]}>
             आइए शुरू करें
           </Text>
           <Svg width={12 * s} height={12 * s} viewBox="0 0 24 24" fill="none">
-            <Path d="M8 4l8 8-8 8" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+            <Path d="M8 4l8 8-8 8" stroke={colors.textInverse} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
           </Svg>
         </TouchableOpacity>
       </View>
@@ -121,6 +120,5 @@ const st = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     boxShadow: '0 0 15px rgba(0, 0, 0, 0.1)',
   },
-  button: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDC646'},
-  buttonText: {color: '#FFFFFF'},
+  button: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: BorderRadius.button, backgroundColor: '#FDC646'},
 });

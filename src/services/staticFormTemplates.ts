@@ -1,8 +1,7 @@
 /**
  * Static job application form templates.
  *
- * The hours and category forms mirror the job-application API. MBM is a
- * per-visit preview; its selections reset on open and are never submitted.
+ * MBM uses a separate per-visit form and is not a shift option.
  *
  * Location question logic:
  *  - Delhi NCR + 10h  → no location question
@@ -11,12 +10,14 @@
  *  - Outside NCR + 24h → options: अपने शहर में / पूरे भारत में कहीं भी
  */
 
+import {MBM_LABELS, SHIFT_HOURS, SHIFT_LOCATIONS, START_TIMES} from './jobApplicationApi';
 import type {
   FormQuestion,
   FormTemplateResponse,
   HoursType,
   JobCategory,
   QuestionOption,
+  ShiftLocationLabel,
 } from './jobApplicationApi';
 
 // ─── Delhi NCR Locations ──────────────────────────────────────────────────────
@@ -81,12 +82,9 @@ const JOB_TYPE_OPTIONS: QuestionOption[] = [
   {id: 'baby-maid', label: 'बेबी मेड', value: 'baby-maid'},
 ];
 
-const START_TIME_OPTIONS: QuestionOption[] = [
-  {id: 'immediate', label: 'तुरंत', value: 'immediate'},
-  {id: '1-week', label: '1 हफ्ते में', value: '1-week'},
-  {id: '15-days', label: '15 दिनों में', value: '15-days'},
-  {id: '1-month', label: '1 महीने में', value: '1-month'},
-];
+function options(labels: Record<string, string>): QuestionOption[] {
+  return Object.entries(labels).map(([id, label]) => ({id, label}));
+}
 
 function startTimeQuestion(order: number): FormQuestion {
   return {
@@ -95,16 +93,14 @@ function startTimeQuestion(order: number): FormQuestion {
     type: 'single-select',
     required: true,
     order,
-    options: START_TIME_OPTIONS,
+    options: options(START_TIMES),
   };
 }
 
-export const MBM_FORM: Pick<FormTemplateResponse, 'subtitle' | 'questions'> & {
-  initialAnswers: Record<string, string>;
-} = {
+export const MBM_FORM: Pick<FormTemplateResponse, 'subtitle' | 'questions'> = {
   subtitle: {
-    hi: 'माँ-शिशु मालिश के लिए अभी आवेदन जमा नहीं किया जा सकता।',
-    en: 'Applications for mother and baby massage are not available yet.',
+    hi: 'भुगतान प्रति विज़िट होगा।',
+    en: 'Payment is per visit.',
   },
   questions: [
     {
@@ -113,11 +109,7 @@ export const MBM_FORM: Pick<FormTemplateResponse, 'subtitle' | 'questions'> & {
       type: 'single-select',
       required: true,
       order: 1,
-      options: [
-        {id: 'mother', label: 'माँ की मालिश'},
-        {id: 'baby', label: 'शिशु की मालिश'},
-        {id: 'both', label: 'माँ और शिशु दोनों की'},
-      ],
+      options: options(MBM_LABELS.massageType),
     },
     {
       id: 'massage_experience',
@@ -125,12 +117,7 @@ export const MBM_FORM: Pick<FormTemplateResponse, 'subtitle' | 'questions'> & {
       type: 'single-select',
       required: true,
       order: 2,
-      options: [
-        {id: 'new', label: 'नई हूँ, सीखना है'},
-        {id: 'under-1-year', label: '1 साल से कम'},
-        {id: '1-3-years', label: '1–3 साल'},
-        {id: 'over-3-years', label: '3 साल से ज़्यादा'},
-      ],
+      options: options(MBM_LABELS.massageExperience),
     },
     {
       id: 'visit_time',
@@ -138,12 +125,7 @@ export const MBM_FORM: Pick<FormTemplateResponse, 'subtitle' | 'questions'> & {
       type: 'single-select',
       required: true,
       order: 3,
-      options: [
-        {id: 'morning', label: 'सुबह'},
-        {id: 'afternoon', label: 'दोपहर'},
-        {id: 'evening', label: 'शाम'},
-        {id: 'anytime', label: 'कभी भी'},
-      ],
+      options: options(MBM_LABELS.visitTime),
     },
     {
       id: 'daily_homes',
@@ -151,11 +133,7 @@ export const MBM_FORM: Pick<FormTemplateResponse, 'subtitle' | 'questions'> & {
       type: 'single-select',
       required: true,
       order: 4,
-      options: [
-        {id: '1-2', label: '1–2 घर'},
-        {id: '3-4', label: '3–4 घर'},
-        {id: '5-plus', label: '5 या ज़्यादा'},
-      ],
+      options: options(MBM_LABELS.dailyHomes),
     },
     startTimeQuestion(5),
     {
@@ -164,44 +142,16 @@ export const MBM_FORM: Pick<FormTemplateResponse, 'subtitle' | 'questions'> & {
       type: 'single-select',
       required: true,
       order: 6,
-      options: [
-        {id: 'delhi-ncr', label: 'दिल्ली NCR'},
-        {id: 'outside-ncr', label: 'दिल्ली NCR के बाहर'},
-      ],
+      options: options(MBM_LABELS.workLocationType),
     },
   ],
-  initialAnswers: {
-    massage_type: 'both',
-    massage_experience: '1-3-years',
-    visit_time: 'morning',
-    daily_homes: '1-2',
-    start_time: '1-week',
-    work_location: 'delhi-ncr',
-  },
 };
 
-function getLocationOptions(
-  isNCR: boolean,
-  hours: HoursType,
-): QuestionOption[] | null {
-  if (isNCR && hours === '10-hours') return null; // don't ask
-  if (isNCR && hours === '24-hours') {
-    return [
-      {id: 'myCity', label: 'दिल्ली NCR', value: 'myCity'},
-      {id: 'both', label: 'पूरे भारत में कहीं भी', value: 'both'},
-    ];
-  }
-  if (!isNCR && hours === '10-hours') {
-    return [
-      {id: 'outsideCity', label: 'NCR', value: 'outsideCity'},
-      {id: 'myCity', label: 'अपने शहर में', value: 'myCity'},
-    ];
-  }
-  // Outside NCR + 24h
-  return [
-    {id: 'myCity', label: 'अपने शहर में', value: 'myCity'},
-    {id: 'both', label: 'पूरे भारत में कहीं भी', value: 'both'},
-  ];
+export function shiftLocationLabels(isNCR: boolean, hours: HoursType): Record<string, ShiftLocationLabel> {
+  const myCity = isNCR ? SHIFT_LOCATIONS.delhi : SHIFT_LOCATIONS.myCity;
+  if (hours === '24-hours') return {myCity, both: SHIFT_LOCATIONS.both};
+  if (isNCR) return {myCity};
+  return {outsideCity: SHIFT_LOCATIONS.outsideCity, myCity};
 }
 
 const FORM_TITLE = {hi: 'आवेदन की गई नौकरी', en: 'Job Application'};
@@ -228,15 +178,14 @@ export function getStaticForm(
     startTimeQuestion(2),
   ];
 
-  const locationOpts = getLocationOptions(isNCR, hoursType);
-  if (locationOpts) {
+  if (!isNCR || hoursType !== '10-hours') {
     questions.push({
       id: 'work_location',
       question: {hi: 'आप कहाँ काम करना चाहती हैं?', en: 'Where do you want to work?'},
       type: 'single-select',
       required: true,
       order: 3,
-      options: locationOpts,
+      options: options(shiftLocationLabels(isNCR, hoursType)),
     });
   }
 
@@ -264,54 +213,21 @@ export function getStaticCategoryForm(
       type: 'single-select',
       required: true,
       order: 1,
-      options: [
-        {id: '10-hours', label: '10 घंटे', value: '10-hours'},
-        {id: '24-hours', label: '24 घंटे', value: '24-hours'},
-      ],
+      options: options(SHIFT_HOURS),
     },
     startTimeQuestion(2),
   ];
 
-  if (isNCR) {
-    // NCR + 10h → no location question (showWhen only matches 24h)
+  for (const hours of ['10-hours', '24-hours'] as const) {
+    if (isNCR && hours === '10-hours') continue;
     questions.push({
       id: 'work_location',
       question: {hi: 'आप कहाँ काम करना चाहती हैं?', en: 'Where do you want to work?'},
       type: 'single-select',
       required: true,
-      order: 3,
-      showWhen: {questionId: 'work_hours', hasValue: '24-hours'},
-      options: [
-        {id: 'myCity', label: 'दिल्ली NCR', value: 'myCity'},
-        {id: 'both', label: 'पूरे भारत में कहीं भी', value: 'both'},
-      ],
-    });
-  } else {
-    // Outside NCR + 10h
-    questions.push({
-      id: 'work_location',
-      question: {hi: 'आप कहाँ काम करना चाहती हैं?', en: 'Where do you want to work?'},
-      type: 'single-select',
-      required: true,
-      order: 3,
-      showWhen: {questionId: 'work_hours', hasValue: '10-hours'},
-      options: [
-        {id: 'outsideCity', label: 'NCR', value: 'outsideCity'},
-        {id: 'myCity', label: 'अपने शहर में', value: 'myCity'},
-      ],
-    });
-    // Outside NCR + 24h
-    questions.push({
-      id: 'work_location',
-      question: {hi: 'आप कहाँ काम करना चाहती हैं?', en: 'Where do you want to work?'},
-      type: 'single-select',
-      required: true,
-      order: 4,
-      showWhen: {questionId: 'work_hours', hasValue: '24-hours'},
-      options: [
-        {id: 'myCity', label: 'अपने शहर में', value: 'myCity'},
-        {id: 'both', label: 'पूरे भारत में कहीं भी', value: 'both'},
-      ],
+      order: questions.length + 1,
+      showWhen: {questionId: 'work_hours', hasValue: hours},
+      options: options(shiftLocationLabels(isNCR, hours)),
     });
   }
 

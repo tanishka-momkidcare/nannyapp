@@ -1,20 +1,23 @@
+const primaryBlue = '#1B7FF6';
+const darkModeBlue = '#7CB8FF';
+
 export const Colors = {
-  primary: '#1B7FF6',
-  iconBlue: '#1B7FF6',
+  primary: primaryBlue,
+  iconBlue: primaryBlue,
   textBlue: '#4D99F1',
   light: {
     // Core
     background: '#FFFFFF',
     surface: '#F7F8FA',
     card: '#FFFFFF',
-    primary: '#1B7FF6',
+    primary: primaryBlue,
     primaryDark: '#2563EB',
     secondary: '#FF6584',
     accent: '#F5A623',
     success: '#22C55E',
 
     // Colors specifically requested
-    iconBlue: '#1B7FF6',
+    iconBlue: primaryBlue,
     textBlue: '#4D99F1',
 
     // Text
@@ -35,20 +38,20 @@ export const Colors = {
     inputBorder: '#E8ECF0',
 
     // Button
-    buttonPrimary: '#F5A623',
+    buttonPrimary: primaryBlue,
     buttonPrimaryText: '#FFFFFF',
     buttonDisabled: '#EBEBEB',
     buttonDisabledText: '#9A9EA6',
 
     // Checkbox
     checkboxBorder: '#CCCCCC',
-    checkboxChecked: '#1B7FF6',
+    checkboxChecked: primaryBlue,
 
     // OTP
     otpBackground: '#FFFFFF',
     otpBorder: '#E0E0E0',
     otpFilledBackground: '#EEF6FF',
-    otpFilledBorder: '#1B7FF6',
+    otpFilledBorder: primaryBlue,
 
     // Overlay / Modal
     overlay: 'rgba(0,0,0,0.4)',
@@ -73,7 +76,7 @@ export const Colors = {
     avatarOverlay: 'rgba(255,255,255,0.5)',
     cardWarm: '#FFF5E6',
     cardInner: '#BDDAFC',
-    badgeSurface: '#EEF2FF',
+    badgeSurface: '#EEF6FF',
     tabInactive: '#9CA3AF',
     iconCircleBackground: '#EEF6FF',
     accentSurface: '#FFF5E6',
@@ -90,15 +93,15 @@ export const Colors = {
     background: '#0D1B2A',
     surface: '#1B2838',
     card: '#1B2838',
-    primary: '#7CB8FF',
+    primary: darkModeBlue,
     primaryDark: '#5A9CF5',
     secondary: '#FF7A95',
     accent: '#FFB74D',
     success: '#4ADE80',
 
     // Colors specifically requested
-    iconBlue: '#7CB8FF',
-    textBlue: '#7CB8FF',
+    iconBlue: darkModeBlue,
+    textBlue: darkModeBlue,
 
     // Text
     text: '#E8EAED',
@@ -118,20 +121,20 @@ export const Colors = {
     inputBorder: '#2A3D52',
 
     // Button
-    buttonPrimary: '#FFB74D',
+    buttonPrimary: darkModeBlue,
     buttonPrimaryText: '#0D1B2A',
     buttonDisabled: '#1B2838',
     buttonDisabledText: '#4A5B6E',
 
     // Checkbox
     checkboxBorder: '#3A5068',
-    checkboxChecked: '#7CB8FF',
+    checkboxChecked: darkModeBlue,
 
     // OTP
     otpBackground: '#1B2838',
     otpBorder: '#2A3D52',
     otpFilledBackground: '#1A2E45',
-    otpFilledBorder: '#7CB8FF',
+    otpFilledBorder: darkModeBlue,
 
     // Overlay / Modal
     overlay: 'rgba(0,0,0,0.55)',
@@ -165,7 +168,7 @@ export const Colors = {
     cardTinted: '#1B2838',
     dotInactive: '#374151',
     switchTrackOff: '#374151',
-    switchTrackOn: '#7CB8FF',
+    switchTrackOn: darkModeBlue,
     switchThumb: '#E5E7EB',
   },
 };

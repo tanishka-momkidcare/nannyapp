@@ -2,7 +2,7 @@ import React from 'react';
 import {ActivityIndicator, StyleSheet, Text, TouchableOpacity, type StyleProp, type ViewStyle} from 'react-native';
 import {Glyph} from './Glyph';
 import {useTheme} from '../context';
-import {Spacing, scaleFont, scaleLineHeight} from '../constants';
+import {BorderRadius, Spacing, scaleFont, scaleLineHeight} from '../constants';
 
 type Props = {
   label: string;
@@ -56,7 +56,7 @@ const styles = StyleSheet.create({
     gap: scaleFont(8),
     minHeight: scaleFont(48),
     paddingHorizontal: Spacing.lg,
-    borderRadius: 8,
+    borderRadius: BorderRadius.button,
   },
   compact: {alignSelf: 'center', minWidth: scaleFont(180)},
   block: {alignSelf: 'stretch'},

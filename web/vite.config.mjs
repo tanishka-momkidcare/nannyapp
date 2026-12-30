@@ -69,7 +69,6 @@ export default defineConfig(({mode}) => {
         {find: /^@react-native-community\/blur$/, replacement: shim('blur.jsx')},
         {find: /^@react-native-community\/geolocation$/, replacement: shim('geolocation.js')},
         {find: /^react-native-haptic-feedback$/, replacement: shim('haptic.js')},
-        {find: /^react-native-otp-verify$/, replacement: shim('otp.js')},
         {find: /^react-native-maps$/, replacement: shim('maps.jsx')},
         {find: /^react-native-google-places-autocomplete$/, replacement: shim('places.jsx')},
         {find: /^react-native-keyboard-aware-scroll-view$/, replacement: shim('keyboard.js')},

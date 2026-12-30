@@ -1,8 +1,12 @@
+import {useColorScheme as useDeviceScheme} from 'react-native-web';
+
 export * from 'react-native-web';
 
-// XD is light, so web starts light. Add ?dark to the URL to check dark mode.
-const scheme = window.location.search.includes('dark') ? 'dark' : 'light';
-export const useColorScheme = () => scheme;
+// Use ?dark to simulate a dark device when System is selected.
+export function useColorScheme() {
+  const scheme = useDeviceScheme();
+  return new URLSearchParams(window.location.search).has('dark') ? 'dark' : scheme;
+}
 
 export const Alert = {
   alert(title, message, buttons) {

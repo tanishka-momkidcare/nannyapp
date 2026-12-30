@@ -26,6 +26,7 @@ import {useNavigation} from '@react-navigation/native';
 import MapView, {Circle, Marker, PROVIDER_GOOGLE, Region} from 'react-native-maps';
 import {GooglePlacesAutocomplete} from 'react-native-google-places-autocomplete';
 import {getCurrentPosition} from '../../services/location/currentPosition';
+import {isApproximateOnly} from '../../services/location/permissions';
 import Svg, {Path} from 'react-native-svg';
 import {useAuth, useTheme} from '../../context';
 import {ScreenHeader} from '../../components/ScreenHeader';
@@ -67,7 +68,7 @@ function SearchIcon({color}: {color: string}) {
 
 export function CreateShiftScreen() {
   const {colors, isDark} = useTheme();
-  const {vendorId} = useAuth();
+  const {vendorId, locationAccess, trackingEligible} = useAuth();
   const {startShift} = useLocationTrackingContext();
   const navigation = useNavigation();
   const mapRef = useRef<MapView>(null);
@@ -132,6 +133,16 @@ export function CreateShiftScreen() {
     }
     if (!selectedLocation) {
       Alert.alert('Error', 'Please select a client location on the map');
+      return;
+    }
+    if (!trackingEligible) {
+      Alert.alert('शिफ्ट शुरू नहीं हो सकती', 'इस खाते के लिए अभी लोकेशन ट्रैकिंग उपलब्ध नहीं है।');
+      return;
+    }
+    if (locationAccess !== 'always') {
+      Alert.alert('शिफ्ट के लिए लोकेशन चालू करें', isApproximateOnly(locationAccess)
+        ? 'फ़ोन की सेटिंग्स में Momkidcare खोलें। अनुमतियाँ → लोकेशन में “हमेशा अनुमति दें” चुनें और “Use precise location” का बटन चालू करें।'
+        : 'होम पर लोकेशन के नीचे “हमेशा अनुमति दें” वाला संदेश दबाएँ और दिए गए कदम पूरे करें।');
       return;
     }
 
@@ -267,7 +278,7 @@ export function CreateShiftScreen() {
               textInput: {
                 height: 44,
                 borderRadius: 12,
-                backgroundColor: isDark ? '#1a1a2e' : '#fff',
+                backgroundColor: colors.card,
                 color: colors.text,
                 fontSize: FontSizes.body,
                 paddingLeft: 40,
@@ -279,13 +290,13 @@ export function CreateShiftScreen() {
                 }),
               },
               row: {
-                backgroundColor: isDark ? '#1a1a2e' : '#fff',
+                backgroundColor: colors.card,
                 padding: 12,
               },
               description: {color: colors.text, fontSize: FontSizes.sm2},
               separator: {backgroundColor: colors.border},
               listView: {
-                backgroundColor: isDark ? '#1a1a2e' : '#fff',
+                backgroundColor: colors.card,
                 borderRadius: 12,
                 marginTop: 4,
                 ...Platform.select({
@@ -304,15 +315,15 @@ export function CreateShiftScreen() {
 
         {/* Current Location Button */}
         <TouchableOpacity
-          style={[st.locateBtn, {backgroundColor: isDark ? '#1a1a2e' : '#fff'}]}
+          style={[st.locateBtn, {backgroundColor: colors.card}]}
           onPress={goToCurrentLocation}
           activeOpacity={0.8}>
-          <LocateIcon color="#1B7FF6" />
+          <LocateIcon color={colors.iconBlue} />
         </TouchableOpacity>
 
         {/* Selected Location Info */}
         {selectedLocation && (
-          <View style={[st.locationInfo, {backgroundColor: isDark ? '#1a1a2eee' : '#ffffffee'}]}>
+          <View style={[st.locationInfo, {backgroundColor: `${colors.card}EE`}]}>
             <Text style={[st.locationAddr, {color: colors.text}]} numberOfLines={2}>
               {selectedLocation.address}
             </Text>
@@ -334,12 +345,12 @@ export function CreateShiftScreen() {
               style={[
                 st.chip,
                 {
-                  backgroundColor: durationHours === opt.hours ? '#1B7FF6' : (isDark ? '#1a1a2e' : '#f0f0f0'),
-                  borderColor: durationHours === opt.hours ? '#1B7FF6' : colors.border,
+                  backgroundColor: durationHours === opt.hours ? colors.primary : (isDark ? colors.surface : colors.divider),
+                  borderColor: durationHours === opt.hours ? colors.primary : colors.border,
                 },
               ]}
               onPress={() => setDurationHours(opt.hours)}>
-              <Text style={[st.chipText, {color: durationHours === opt.hours ? '#fff' : colors.text}]}>
+              <Text style={[st.chipText, {color: durationHours === opt.hours ? colors.textInverse : colors.text}]}>
                 {opt.label}
               </Text>
             </TouchableOpacity>
@@ -355,12 +366,12 @@ export function CreateShiftScreen() {
               style={[
                 st.chip,
                 {
-                  backgroundColor: geofenceRadius === r ? '#1B7FF6' : (isDark ? '#1a1a2e' : '#f0f0f0'),
-                  borderColor: geofenceRadius === r ? '#1B7FF6' : colors.border,
+                  backgroundColor: geofenceRadius === r ? colors.primary : (isDark ? colors.surface : colors.divider),
+                  borderColor: geofenceRadius === r ? colors.primary : colors.border,
                 },
               ]}
               onPress={() => setGeofenceRadius(r)}>
-              <Text style={[st.chipText, {color: geofenceRadius === r ? '#fff' : colors.text}]}>
+              <Text style={[st.chipText, {color: geofenceRadius === r ? colors.textInverse : colors.text}]}>
                 {r}m
               </Text>
             </TouchableOpacity>

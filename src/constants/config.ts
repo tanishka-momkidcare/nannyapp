@@ -3,7 +3,7 @@ import Config from 'react-native-config';
 // ─── API Config ──────────────────────────────────────────────────────────────
 
 export const config1 = {
-  API_HOST: 'http://192.168.1.67:3000',
+  API_HOST: 'https://beba-2401-4900-8f5e-194-99bc-3c3b-3e18-837a.ngrok-free.app',
 };
 
 export const config2 = {
