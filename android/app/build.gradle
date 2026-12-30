@@ -71,12 +71,28 @@ react {
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+def releaseIconAssets = layout.buildDirectory.dir("generated/assets/ionicons/release")
+def subsetReleaseIcons = tasks.register("subsetReleaseIcons", Exec) {
+    workingDir rootProject.projectDir.parentFile
+    inputs.files(fileTree("../../src") { include "**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx" })
+    inputs.files("../subset-ionicons.js", "../../package-lock.json",
+        "../../node_modules/react-native-vector-icons/Fonts/Ionicons.ttf",
+        "../../node_modules/react-native-vector-icons/glyphmaps/Ionicons.json")
+    outputs.dir(releaseIconAssets)
+    commandLine "node", "android/subset-ionicons.js", releaseIconAssets.get().asFile
+}
+
+tasks.configureEach {
+    if (name == "preReleaseBuild") dependsOn(subsetReleaseIcons)
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "com.nannyapp"
+    sourceSets.release.assets.srcDir(releaseIconAssets)
     defaultConfig {
         applicationId "com.nannyapp"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -117,6 +133,7 @@ android {
 
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
+        variant.androidResources.localeFilters.addAll(["en", "hi"])
         // Compress native libraries in standalone APKs; Android extracts them at install time.
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }

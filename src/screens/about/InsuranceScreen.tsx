@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {Alert, Image, Linking, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import doctor from '../../assets/insuranceDoctor.png';
+import doctor from '../../assets/insuranceDoctor.webp';
 import {FaqItem} from '../../components/FaqItem';
 import {Glyph} from '../../components/Glyph';
 import {BorderRadius, Layout, Spacing, Typography, scaleFont} from '../../constants';

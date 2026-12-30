@@ -209,9 +209,18 @@ Share **one** APK from `android/app/build/outputs/apk/release/`:
 
 Omit `-PsplitApks=true` for a single optimized `app-release.apk`. R8 shrinks
 code and resources. Native libraries are compressed for download and extracted
-at install time, so installed size is larger. Only Ionicons is bundled from
-react-native-vector-icons; add any new icon fonts to `android/app/build.gradle`.
-These local releases use the debug key, not a production signing key.
+at install time, so installed size is larger. These local releases use the debug
+key, not a production signing key.
+
+- Release builds keep default Android resources plus English and Hindi. Add any
+  new supported languages to `localeFilters` in `android/app/build.gradle`.
+- Install dev dependencies before building. `android/subset-ionicons.js` generates
+  a smaller release font from literal icon names in `src`. Use full names in JSX
+  or lookup tables rather than constructing names at runtime. Debug uses the full
+  Ionicons font.
+- Metro packages images from `src/assets`. Do not copy them into Android resources.
+  If an older build reports duplicate PNG/JPEG and WebP drawables after the image
+  conversion, run `.\gradlew.bat :app:clean` once from `android`, then rebuild.
 
 ---
 

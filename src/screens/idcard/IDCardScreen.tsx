@@ -16,7 +16,7 @@ import {fetchIdCard, IdNotGeneratedError, type DigitalId} from '../../services/i
 import {ApiError} from '../../services/apiRequest';
 import {saveBase64} from '../../services/savePassbook';
 import {OFFICE} from '../../content/about';
-import banner from '../../assets/idCardBanner.jpg';
+import banner from '../../assets/idCardBanner.webp';
 import LogoWhite from '../../assets/mkcLogoWhite.svg';
 import IDCardIcon from '../../assets/icons/idCardTab.svg';
 import PhoneIcon from '../../assets/icons/phone.svg';

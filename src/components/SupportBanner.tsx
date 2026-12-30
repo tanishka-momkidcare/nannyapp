@@ -5,7 +5,7 @@ import {useNavigation, type NavigationProp} from '@react-navigation/native';
 import {useTheme} from '../context';
 import {BorderRadius, FontSizes, Spacing, Typography, scaleFont, scaleLineHeight} from '../constants';
 import type {AppStackParamList} from '../navigation/types';
-import HelpWoman from '../assets/helpCardWomen.png';
+import HelpWoman from '../assets/helpCardWomen.webp';
 
 /** The one "need help?" banner, the same on every screen that offers support. */
 export function SupportBanner({style, onCall, inline = false}: {

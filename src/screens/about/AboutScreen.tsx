@@ -19,10 +19,10 @@ import {
   VISION,
 } from '../../content/about';
 import aboutHero from '../../assets/aboutHero.webp';
-import japaIcon from '../../assets/JapaIcon.png';
-import nannyIcon from '../../assets/nannyIcon.png';
-import babySitterIcon from '../../assets/babySitterIcon.png';
-import babyMaidIcon from '../../assets/babyMaidIcon.png';
+import japaIcon from '../../assets/JapaIcon.webp';
+import nannyIcon from '../../assets/nannyIcon.webp';
+import babySitterIcon from '../../assets/babySitterIcon.webp';
+import babyMaidIcon from '../../assets/babyMaidIcon.webp';
 import {Bullet, Card, InfoScreen, LinkRow, SectionTitle, useMuted} from './blocks';
 
 const SERVICE_ICONS = {japa: japaIcon, nanny: nannyIcon, babysitter: babySitterIcon, babymaid: babyMaidIcon};
