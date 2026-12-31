@@ -7,6 +7,7 @@ import {Collapse} from '../src/components/Collapse';
 import {Breathe} from '../src/components/Motion';
 import {JobApplicationSheet} from '../src/components/JobApplicationSheet';
 import {HomeScreen} from '../src/screens/home/HomeScreen';
+import {ApplicationLocation} from '../src/screens/home/ApplicationLocation';
 import {fetchVendorHome} from '../src/services/authApi';
 import Axios from '../src/services/Axios';
 import {config1} from '../src/constants/config';
@@ -19,6 +20,7 @@ let mockLocationAccess = 'always';
 let mockTrackingEligible = true;
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => mockNavigation}));
+jest.mock('../src/screens/home/ApplicationLocation', () => ({ApplicationLocation: () => null}));
 jest.mock('react-native-config', () => ({}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
@@ -40,14 +42,14 @@ jest.mock('../src/context', () => ({
   }),
   useAuth: () => ({
     locationAccess: mockLocationAccess,
+    locationActivated: mockLocationAccess !== 'none',
+    hasJobLocation: !!mockProfile?.address,
     trackingEligible: mockTrackingEligible,
     vendorName: mockProfile?.name ?? 'Tanishka Gupta',
     vendorMobile: mockProfile?.mobile ?? null,
     vendorLocation: mockProfile?.address ?? null,
     profileImageUrl: mockProfile?.profileImageUrl,
     loadVendorHome: require('../src/services/authApi').fetchVendorHome,
-    updateVendorLocation: jest.fn(),
-    setHasJobLocation: jest.fn(),
   }),
 }));
 jest.mock('../src/context/TabBarVisibilityContext', () => ({
@@ -57,7 +59,7 @@ jest.mock('../src/context/AuthContext', () => jest.requireMock('../src/context')
 jest.mock('../src/context/ThemeContext', () => jest.requireMock('../src/context'));
 jest.mock('react-native-haptic-feedback', () => ({trigger: jest.fn()}));
 jest.mock('../src/services/authApi', () => ({fetchVendorHome: jest.fn()}));
-jest.mock('../src/services/Axios', () => ({post: jest.fn()}));
+jest.mock('../src/services/Axios', () => ({post: jest.fn(), request: jest.fn()}));
 jest.mock('../src/components', () => ({
   ...jest.requireActual('../src/components/BlurEllipse'),
   SoftCircle: () => null,
@@ -72,6 +74,9 @@ jest.mock('../src/assets/giftPop.svg', () => () => null);
 
 beforeEach(() => {
   jest.useFakeTimers();
+  jest.mocked(Axios.request).mockReset().mockResolvedValue({
+    data: {success: true, data: [], meta: {total: 0, page: 1, limit: 1, hasMore: false}},
+  });
 });
 
 afterEach(() => {
@@ -108,6 +113,7 @@ function locationAction(renderer: ReactTestRenderer.ReactTestRenderer) {
 }
 
 test('location is the last action card and respects reduced motion', () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
   mockLocationAccess = 'approximate';
   const {renderer, listener} = renderMotionAwareHome();
   const carousel = renderer.root.findAllByType(FlatList)[0];
@@ -133,6 +139,7 @@ test('location is the last action card and respects reduced motion', () => {
 });
 
 test('Home offers settings without blocking job location edits until background access is granted', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
   mockLocationAccess = 'foreground';
   jest.spyOn(Platform, 'Version', 'get').mockReturnValue(33);
   const prompt = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -163,6 +170,7 @@ test('Home offers settings without blocking job location edits until background 
 });
 
 test('Android 10 explains background access before requesting it and respects denial', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
   mockLocationAccess = 'foreground';
   jest.spyOn(Platform, 'Version', 'get').mockReturnValue(29);
   const prompt = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -224,6 +232,25 @@ test('the status under the greeting is the category sent by the server', async (
   const listeners = mockNavigation.addListener.mock.calls as unknown as [string, () => void][];
   await ReactTestRenderer.act(async () => listeners[listeners.length - 1][1]());
   expect(status()[0]).toBe('स्टेटस: Qualified');
+  ReactTestRenderer.act(() => renderer.unmount());
+});
+
+test('Home requests only the newest referral and shows the server total on the referral card', async () => {
+  mockNavigation.isFocused.mockReturnValueOnce(true);
+  jest.mocked(fetchVendorHome).mockResolvedValueOnce({
+    vendor: {id: 'one', firstName: 'Demo', lastName: '', mobile: '0000000000', category: null, stage: 'Qualified', profileImage: null},
+    primaryLocation: null, secondaryLocations: [],
+  });
+  jest.mocked(Axios.request).mockResolvedValueOnce({data: {
+    success: true, data: [{id: 'ref', name: 'Demo', status: 'qualified', referredAt: '2026-01-02T08:00:00Z'}],
+    meta: {total: 17, page: 1, limit: 1, hasMore: true},
+  }});
+  const {renderer} = renderMotionAwareHome();
+  await ReactTestRenderer.act(async () => {});
+  expect(Axios.request).toHaveBeenCalledWith(expect.objectContaining({
+    url: expect.stringMatching(/\/vendor\/referrals\/history$/), params: {page: 1, limit: 1},
+  }));
+  expect(renderer.root.findAllByType(Text).map(textContent)).toContain('कुल रेफरल: 17');
   ReactTestRenderer.act(() => renderer.unmount());
 });
 
@@ -404,6 +431,40 @@ function openApplication(cardTitle: string, profile = {name: 'Example Vendor', m
   press(cardTitle);
   return {sheet, button, press, close: () => ReactTestRenderer.act(() => renderer.unmount())};
 }
+
+test('an application waits for both permission and a saved area, then opens the selected category', () => {
+  mockLocationAccess = 'none';
+  const {renderer} = renderMotionAwareHome();
+  expect(renderer.root.findAllByType(ApplicationLocation)).toHaveLength(0);
+  const cards = renderer.root.findByProps({testID: 'job-categories'}).findAllByType(TouchableOpacity);
+  ReactTestRenderer.act(() => cards[4].props.onPress());
+  expect(renderer.root.findAllByType(ApplicationLocation)).toHaveLength(1);
+  mockLocationAccess = 'approximate';
+  ReactTestRenderer.act(() => renderer.update(<HomeScreen />));
+  expect(renderer.root.findByType(JobApplicationSheet).props.visible).toBe(false);
+  mockProfile = {name: 'Demo', address: 'Delhi'};
+  ReactTestRenderer.act(() => renderer.update(<HomeScreen />));
+  expect(renderer.root.findAllByType(ApplicationLocation)).toHaveLength(0);
+  expect(renderer.root.findByType(JobApplicationSheet).props).toMatchObject({
+    visible: true, jobCategory: {categoryKey: 'mbm'}, vendorAddress: 'Delhi',
+  });
+  ReactTestRenderer.act(() => renderer.unmount());
+});
+
+test('cancelling job area setup does not open an hours form when permission arrives later', () => {
+  mockLocationAccess = 'none';
+  const {renderer} = renderMotionAwareHome();
+  const card = renderer.root.findAllByType(TouchableOpacity).find(node =>
+    textContent(node).includes('पार्ट-टाइम (10 घंटे) के काम'));
+  ReactTestRenderer.act(() => card!.props.onPress());
+  ReactTestRenderer.act(() => renderer.root.findByType(ApplicationLocation).props.onClose());
+  mockLocationAccess = 'always';
+  mockProfile = {name: 'Demo', address: 'Delhi'};
+  ReactTestRenderer.act(() => renderer.update(<HomeScreen />));
+  expect(renderer.root.findByType(JobApplicationSheet).props.visible).toBe(false);
+  expect(Axios.post).not.toHaveBeenCalled();
+  ReactTestRenderer.act(() => renderer.unmount());
+});
 
 test('MBM starts clean after a shift form, submits the displayed labels once and shows the server confirmation', async () => {
   const {sheet, button, press, close} = openApplication('पार्ट-टाइम (10 घंटे) के काम');

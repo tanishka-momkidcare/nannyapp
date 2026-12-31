@@ -11,6 +11,10 @@ no calendar date was collected. Do not calculate one or parse the field as a dat
 
 ## Request
 
+Before applying, the app checks foreground location access and an active saved
+job area. The server must verify that the signed-in vendor has an active area;
+an address in the form is not proof.
+
 `POST /api/v1/vendor/job-application/submit` as JSON with the signed-in
 vendor's bearer token. Both development and release builds use `API_BASE_URL`
 from [config.ts](../src/constants/config.ts), not an environment variable.

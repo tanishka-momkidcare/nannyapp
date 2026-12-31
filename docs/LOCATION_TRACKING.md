@@ -22,6 +22,7 @@ See [all tracking conditions](./LOCATION_FETCH.md) for app states, permissions, 
 
 ### Current tracking policy
 
+- Login and Home do not require location. [Final signup](VENDOR_ONBOARDING_API.md) requires a Google Places selection or a one-time foreground GPS lookup. Neither activates tracking. The first Job Location, Apply, Create Shift or location debug action activates checks for this signed-in vendor, even when permission was already granted. A fresh login resets activation. Android recovery rejects older configurations without a matching activation marker.
 - Tracking runs **including outside shifts**. Android requires precise and background access. Release builds also require an eligible [Home stage](LOCATION_FETCH.md#login-and-permission-conditions); debug builds do not filter by stage. Logout, revoked permission or loss of eligibility stops the tracking session.
 - In both debug and release, **one Android foreground service** requests balanced-power fixes every **2 minutes**, with or without a shift. This continues in the background and after swiping away the task while the service is running. A displacement of at least **100 m** from the last report counts as moving. Otherwise it reports the first usable fix after **10 minutes**. These are targets, not guaranteed delivery times.
 - Startup, resume, leaving the app and task removal request a quick fix unless one is in progress or the previous report is under 30 seconds old. Android can use a fix up to 30 seconds old or wait up to 6 seconds. If a reportable fix is worse than 50 m, the service tries one fresh high-accuracy fix for up to 6 more seconds before skipping it.
@@ -30,18 +31,20 @@ See [all tracking conditions](./LOCATION_FETCH.md) for app states, permissions, 
 - Shift tracking adds proximity checks and entry/exit reports. The backend must return `{shift: null}` or a matching assignment with coordinates, a positive radius and Unix millisecond `startTime`/`endTime`. On expiry the app removes the fence and motion checks, not regular tracking. Android also expires the OS fence independently of JS. Resume rechecks the deadline.
 - Android boot and keepalive recovery require saved session configuration and permission. Force-stop can block recovery. Web and builds without the native module only have foreground snapshots; the current Xcode target does not include the iOS tracking bridge.
 
-### First job location after login
+### Job area when applying or editing
 
-Job setup and editing start a position request when opened and share any in-flight
+With precise access, job setup and editing start a position request when opened and share any in-flight
 JS request with the location button. Android uses the
 fused provider, allowing a fix up to 30 seconds old or requesting a new one for up
 to 6 seconds. The manual shift location button separately requests high accuracy
 with a maximum fix age of 5 seconds. Only tapping the job location button looks up the address (4-second timeout).
 The server save is separate; the app does not save a placeholder on lookup failure.
 `POST /api/v1/job-location` must acknowledge each submitted location with a saved record
-containing `_id` in the `data` array. Only then is setup complete. The setup routes
-are removed together so the first save opens Home; later profile edits return to the
-previous screen. Failed saves keep the editor open for retry.
+containing `_id` in the `data` array. If `isActive` is omitted, the app verifies
+the matching location ID through Home. All applications require foreground access
+and an active saved area. Approximate access allows manual search. A confirmed save opens
+the requested application without submitting it; standalone edits return to the
+previous screen. Failed saves keep the editor open for retry. Back cancels setup.
 
 An ultra battery-efficient, event-driven location tracking system for the Momkidcare nanny service app. Key capabilities:
 

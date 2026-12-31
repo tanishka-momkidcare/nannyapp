@@ -20,7 +20,7 @@ Only a **server acknowledgement** confirms delivery.
 
 | App state | Quick request | Regular requests | Moving reports | Stationary reports |
 | --- | --- | --- | --- | --- |
-| First login or reopening the app | At service startup or resume | Every 2 min | About every 2 min if movement qualifies | About every 10 min |
+| After activation and eligibility checks | At service startup or resume | Every 2 min | About every 2 min if movement qualifies | About every 10 min |
 | App stays open | No repeated startup request | Every 2 min | Same | Same |
 | Home button or switching apps | When the main screen stops | Every 2 min | Same | Same |
 | Screen locked or off | If the main screen stops | Every 2 min while the service runs | Same if Android allows | Same if Android allows |
@@ -45,10 +45,12 @@ is a separate control in the notification panel.
 | Condition | Result |
 | --- | --- |
 | Welcome, sign-in or OTP screen; no signed-in vendor | No automatic tracking. |
-| Signed in with a vendor ID, access token and required permissions | Debug tracking can start before the job-location lookup finishes. Android release builds wait for the signed-in vendor's Home stage. Neither a saved job address nor an active shift is required for tracking. |
+| Signup pending, restore failed, or no tracking-enabled feature opened since sign-in | No tracking, even with Always access. Final signup requires a Google Places selection or one-time GPS lookup. Only the GPS action asks for foreground access. Login and ordinary Home browsing do not request permission. |
+| First Job Location, application, Create Shift or debug location action | Activate for the current vendor and check permission. Activation survives restart for the same signed-in account only. Logout or fresh sign-in resets it. |
+| Activated vendor with token and precise background access | Debug tracking can start. Android release builds also require the signed-in vendor's Home stage. Neither a saved job address nor an active shift is required for tracking. |
 | Android release stage check | Only `Onboard`, `Not Available`, `Available` and `Engaged` in `GET /api/v1/vendor/home` → `data.vendor.stage` allow continuous tracking, shift tracking and the Home permission warning. The match is exact. `category` is not used. `Qualified` and other stages still have normal Home access. |
 | No foreground location permission | Request access in the app first. If Android blocks the prompt, show steps and a button for opening Settings. |
-| “While using the app” (including approximate) | Users can finish job-location setup and open Home, including on restart. Approximate access supports manual job-area search, not GPS address selection. Home offers optional background access: an in-app prompt on Android 10 or instructions with a Settings button on newer Android. Continuous tracking and shift creation still need precise and background access. Before Android 10, precise access includes background access. |
+| “While using the app” (including approximate) | Users can apply after confirming a job area. Approximate access permits manual search, not GPS selection. Home offers optional background access: an in-app prompt on Android 10 or instructions with a Settings button on newer Android. Continuous tracking and shift creation still need precise and background access. Before Android 10, precise access includes background access. |
 | Permission revoked later | The service checks permission before delivery; the app rechecks on resume. Restore permission and reopen the app to resume tracking. |
 | Physical activity permission denied | Regular tracking continues. A shift can still start if this is the only missing permission, but motion-triggered checks are unavailable. |
 | Logout, forced sign-out, or no valid session after startup | The app stops the service, clears its saved configuration and fences, and cancels periodic recovery. Closing the screens alone does not do this. |
@@ -123,9 +125,11 @@ the standard 2-minute sampling interval.
 
 | User action | What happens |
 | --- | --- |
-| Open job-location setup or edit | Start a position request early. The button shares an in-progress request. Opening the screen alone does not save an address. |
+| Open job-location setup or edit | Setup waits for a selection. The job-area editor uses a position for nearby results with precise access. Neither saves an address on open. |
+| Search in signup or the job-area editor | Search after two characters and a 350 ms pause. Changing the search or closing the picker cancels obsolete requests. Signup search does not request GPS or use recent job areas. |
+| Complete signup | After confirmation, save the selected address and coordinates as a `HOME` job area before opening Home. A failed save blocks Home with a location-only retry. No additional GPS lookup, permission prompt or tracking activation. |
 | Tap **Use current location** for a job | Accept a fix up to 30 seconds old or request one for up to 6 seconds. Address lookup has a separate 4-second limit. Saving the job location has a separate 20-second request timeout. |
-| Open the create-shift map | Request a regular position to centre the map. |
+| Open the create-shift map | With precise access, request a regular position to centre the map. |
 | Tap the shift map's current-location button | Request high accuracy, accepting a fix up to 5 seconds old and waiting up to 6 seconds. This request is separate from the regular job-location request. |
 
 Selecting or saving a job address does not change the reporting interval.

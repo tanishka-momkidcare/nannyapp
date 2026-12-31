@@ -13,7 +13,7 @@ import {SupportBanner} from '../../components/SupportBanner';
 import {useAuth, useTheme} from '../../context';
 import {BorderRadius, FontSizes, Layout, Spacing, Typography, scaleFont, scaleLineHeight} from '../../constants';
 import {fetchIdCard, IdNotGeneratedError, type DigitalId} from '../../services/idCardApi';
-import {ApiError} from '../../services/apiRequest';
+import {ApiError, retryDeadline} from '../../services/apiRequest';
 import {saveBase64} from '../../services/savePassbook';
 import {OFFICE} from '../../content/about';
 import banner from '../../assets/idCardBanner.webp';
@@ -200,9 +200,7 @@ function DigitalIdScreen() {
       } catch (failure) {
         if (controller.signal.aborted) return;
         if (failure instanceof ApiError && failure.status === 429) {
-          const retry = failure.retryAfter;
-          const deadline = retry && /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry ?? '');
-          retryAt.current = deadline > Date.now() ? deadline : Date.now() + 30000;
+          retryAt.current = retryDeadline(failure.retryAfter);
           wait();
         }
         setError(failure instanceof ApiError ? failure : new ApiError('आईडी कार्ड लोड नहीं हुआ।'));

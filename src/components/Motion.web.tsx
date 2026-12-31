@@ -2,6 +2,7 @@
 // thread on web and stutter, so these hand the work to the browser instead.
 import React, {useEffect, useLayoutEffect, useRef} from 'react';
 import {View, type StyleProp, type ViewStyle} from 'react-native';
+import type {EnterProps} from './Motion';
 
 type Node = {
   style: {opacity: string};
@@ -12,20 +13,21 @@ declare const IntersectionObserver: new (
 ) => {observe: (node: unknown) => void; disconnect: () => void};
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const rise = (distance: number) => [
-  {opacity: 0, transform: `translateY(${distance}px)`},
-  {opacity: 1, transform: 'translateY(0px)'},
+const slide = (distance: number, axis = 'Y') => [
+  {opacity: 0, transform: `translate${axis}(${distance}px)`},
+  {opacity: 1, transform: `translate${axis}(0px)`},
 ];
 
-export function Enter({reduceMotion, children}: {reduceMotion: boolean; children: React.ReactNode}) {
+export function Enter({reduceMotion, direction, children}: EnterProps) {
   const ref = useRef<View>(null);
 
   useLayoutEffect(() => {
     if (reduceMotion) return;
     const node = ref.current as unknown as Node;
-    const animation = node.animate(rise(28), {duration: 420, easing: EASE, fill: 'backwards'});
+    const frames = direction ? slide(direction === 'forward' ? 18 : -18, 'X') : slide(28);
+    const animation = node.animate(frames, {duration: direction ? 240 : 420, easing: EASE, fill: 'backwards'});
     return () => animation.cancel();
-  }, [reduceMotion]);
+  }, [direction, reduceMotion]);
 
   return <View ref={ref}>{children}</View>;
 }
@@ -51,7 +53,7 @@ export function Reveal({
         node.style.opacity = '0';
       } else {
         node.style.opacity = '';
-        if (hidden) node.animate(rise(32), {duration: 500, easing: EASE});
+        if (hidden) node.animate(slide(32), {duration: 500, easing: EASE});
         observer.disconnect();
       }
     });

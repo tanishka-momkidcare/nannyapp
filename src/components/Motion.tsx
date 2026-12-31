@@ -35,8 +35,14 @@ export function Reveal({
   );
 }
 
-/** Slides a freshly shown block up into place. */
-export function Enter({reduceMotion, children}: {reduceMotion: boolean; children: React.ReactNode}) {
+export type EnterProps = {
+  reduceMotion: boolean;
+  direction?: 'forward' | 'back';
+  children: React.ReactNode;
+};
+
+/** Lifts a new section into place, or slides in a step from the navigation direction. */
+export function Enter({reduceMotion, direction, children}: EnterProps) {
   const value = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
 
   // Starting after mount means building the content can't eat the first frames.
@@ -47,16 +53,18 @@ export function Enter({reduceMotion, children}: {reduceMotion: boolean; children
     }
     const animation = Animated.timing(value, {
       toValue: 1,
-      duration: 420,
+      duration: direction ? 240 : 420,
       easing: Easing.bezier(0.22, 1, 0.36, 1),
       useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
-  }, [reduceMotion, value]);
+  }, [direction, reduceMotion, value]);
 
-  const translateY = value.interpolate({inputRange: [0, 1], outputRange: [28, 0]});
-  return <Animated.View style={{opacity: value, transform: [{translateY}]}}>{children}</Animated.View>;
+  const offset = direction ? (direction === 'forward' ? 18 : -18) : 28;
+  const translate = value.interpolate({inputRange: [0, 1], outputRange: [offset, 0]});
+  const transform = direction ? [{translateX: translate}] : [{translateY: translate}];
+  return <Animated.View style={{opacity: value, transform}}>{children}</Animated.View>;
 }
 
 /** A slow "breathing" pulse that draws the eye to an action. */

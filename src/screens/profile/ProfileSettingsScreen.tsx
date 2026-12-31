@@ -282,6 +282,7 @@ export function ProfileMenu({withTabBar}: MenuProps) {
   const settings: MenuItem[] = [
     {label: 'Job Location', Icon: LocationIcon, detail: vendorLocation, onPress: () => navigation.navigate('EditLocation')},
     {label: 'KYC / डॉक्यूमेंट्स', Icon: DocumentIcon},
+    {label: 'सेवा प्रदाता अनुबंध', Icon: DocumentIcon, onPress: () => navigation.navigate('Agreement')},
     {label: 'नोटिफिकेशन सेटिंग्स', Icon: BellIcon},
     {label: 'नई शिफ्ट बनाएं (Create Shift)', Icon: PlusCircleIcon, onPress: () => navigation.navigate('CreateShift')},
   ];

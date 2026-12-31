@@ -1,8 +1,30 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Keyboard, Platform, ScrollView, StyleSheet} from 'react-native';
+import {Dimensions, Keyboard, Platform, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Spacing} from '../../constants';
+import {LoginScreenMomWithBaby} from '../../assets/images/LoginScreenMomWithBaby';
+import {MKCLogo} from '../../assets/images/MKCLogo';
+import {MKCLogoIconBlue} from '../../assets/images/MKCLogoIconBlue';
+import {FontSizes, Spacing} from '../../constants';
+import {useTheme} from '../../context';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
+
+const {width} = Dimensions.get('window');
+
+export const AuthHeading = React.memo(function AuthHeading({title}: {title: string}) {
+  const {colors} = useTheme();
+  return (
+    <>
+      <View style={styles.hero}>
+        <LoginScreenMomWithBaby width={width * 0.8} height={width * 0.62} />
+      </View>
+      <View style={styles.logo}>
+        <MKCLogoIconBlue width={150} height={150} style={styles.logoIcon} />
+        <MKCLogo width={98} height={41} style={styles.logoMain} />
+      </View>
+      <Text style={[styles.title, {color: colors.text}]}>{title}</Text>
+    </>
+  );
+});
 
 export function AuthFormScrollView({children}: {children: React.ReactNode}) {
   const scroll = useRef<ScrollView>(null);
@@ -55,6 +77,11 @@ export function AuthFormScrollView({children}: {children: React.ReactNode}) {
 }
 
 const styles = StyleSheet.create({
+  hero: {alignItems: 'center', justifyContent: 'center', height: width * 0.75, marginTop: 20},
+  logo: {marginBottom: 14, gap: 2},
+  logoIcon: {marginLeft: -88, marginTop: -100},
+  logoMain: {paddingHorizontal: 24, marginTop: -50},
+  title: {fontSize: FontSizes.title, fontWeight: '800', paddingHorizontal: Spacing.lg, marginBottom: 4, lineHeight: 28},
   content: {flexGrow: 1, paddingBottom: 40},
   compact: {paddingBottom: Spacing.md},
 });

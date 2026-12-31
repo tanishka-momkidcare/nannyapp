@@ -1,5 +1,8 @@
 import React from 'react';
-import {Alert, Linking, Switch, Text, TextInput, TouchableOpacity} from 'react-native';
+import {
+  AccessibilityInfo, Alert, Animated, DeviceEventEmitter, Keyboard, Linking, Modal, Platform,
+  ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity,
+} from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import Axios from '../src/services/Axios';
 import {pickProofFile} from '../src/services/pickProofFile';
@@ -366,31 +369,114 @@ test.each([undefined, 'XXXXXX9012'])('rejects an unavailable full account number
   expect(texts()).not.toContain('अभी कोई बैंक खाता नहीं है');
 });
 
-test('a referral is sent only after the friend has given permission', async () => {
+const referred = {id: 'ref-1', name: 'Sunita', referredAt: '2026-10-08T09:00:00Z', status: 'new'};
+async function openReferral() {
   respond({
     'GET /referrals/program': {
       data: {
         currency: 'INR',
         maxBonus: 1000,
         minimumWorkMonths: 1,
+        payoutMode: 'manual',
         steps: ['नाम और नंबर भेजें'],
         terms: ['नियम'],
         faq: [{question: 'कब?', answer: 'जांच के बाद'}],
       },
     },
-    'GET /referrals/history': {data: [], meta: {total: 0, hasMore: false}},
-    'POST /referrals': {},
+    'GET /referrals/history': {data: [], meta: {page: 1, limit: 10, total: 0, hasMore: false}},
   });
   await render(<ReferEarnScreen />);
 
   await press('अपनी सहेली के साथ शेयर करें');
   await type('सहेली का नाम', 'Sunita');
-  await type('सहेली का मोबाइल नंबर', '9000000001');
+}
+
+test.each([false, true])('referral expands and contracts with keyboard overlap (reduced motion: %s)', async reduced => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(reduced);
+  await openReferral();
+  const modal = renderer.root.findAllByType(Modal).find(item => item.props.visible)!;
+  const viewport = modal.findByProps({pointerEvents: 'box-none'});
+  const layout = (height: number) => act(() => viewport.props.onLayout({nativeEvent: {layout: {height}}}));
+  const inset = () => StyleSheet.flatten(modal.findByType(ScrollView).parent!.props.style).paddingBottom;
+  const animate = jest.spyOn(Animated, 'timing');
+  const settle = () => act(async () => {
+    if (!reduced) await new Promise<void>(resolve => setTimeout(resolve, 320));
+  });
+  const show = Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow';
+  const hide = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+  const metrics = {screenX: 0, screenY: 288, height: 280, width: 320};
+  layout(568);
+  expect(inset()).toBe(0);
+  act(() => DeviceEventEmitter.emit(show, {duration: 0, endCoordinates: metrics}));
+  await settle();
+  expect(inset()).toBe(280);
+  act(() => DeviceEventEmitter.emit(show, {duration: 0, endCoordinates: metrics}));
+  expect(animate).toHaveBeenCalledTimes(reduced ? 0 : 1);
+  expect(modal.findByType(ScrollView).props.keyboardShouldPersistTaps).toBe('handled');
+  layout(288);
+  expect(inset()).toBe(0);
+  layout(568);
+  act(() => DeviceEventEmitter.emit(hide, {duration: 0, endCoordinates: {...metrics, height: 0}}));
+  await settle();
+  expect(inset()).toBe(0);
+  expect(animate).toHaveBeenCalledTimes(reduced ? 0 : 2);
+  for (const [, {easing}] of animate.mock.calls) {
+    const samples = [0, 0.25, 0.5, 0.75, 1].map(t => easing!(t));
+    expect(samples[0]).toBe(0);
+    expect(samples[4]).toBe(1);
+    expect(samples.slice(1).every((value, i) => value > samples[i])).toBe(true);
+  }
+});
+
+test('referral accepts a pasted country code and sends only the consented details once', async () => {
+  const dismiss = jest.spyOn(Keyboard, 'dismiss');
+  await openReferral();
+  await type('सहेली का मोबाइल नंबर', '+91 90000 00001');
   expect(button('सबमिट करें').props.disabled).toBe(true);
   await press('अनुमति');
-  await press('सबमिट करें');
+  expect(dismiss).toHaveBeenCalled();
+  await type('सहेली का मोबाइल नंबर', '919000000002');
+  expect(button('सबमिट करें').props.disabled).toBe(true);
+  await press('अनुमति');
+  request.mockResolvedValueOnce({status: 201, data: {success: true, data: referred}})
+    .mockResolvedValueOnce({data: {success: true, data: [referred], meta: {page: 1, limit: 10, total: 1, hasMore: false}}});
+  const submit = button('सबमिट करें').props.onPress;
+  await act(async () => { await Promise.all([submit(), submit()]); });
 
-  const post = request.mock.calls.map(([options]) => options).find(options => options.method === 'POST');
-  expect(post.data).toEqual({name: 'Sunita', mobile: '9000000001'});
+  const posts = request.mock.calls.map(([options]) => options).filter(options => options.method === 'POST');
+  expect(posts).toHaveLength(1);
+  expect(posts[0].data).toEqual({name: 'Sunita', mobile: '9000000002'});
   expect(texts()).toContain('रेफरल सफल!');
+  expect(texts()).toContain('कुल रेफरल: 1');
+  expect(texts()).toContain('Sunita');
+});
+
+test('a referral conflict preserves the form; closing it clears consent and dismisses the keyboard', async () => {
+  await openReferral();
+  await type('सहेली का मोबाइल नंबर', '9000000001');
+  await press('अनुमति');
+  request.mockRejectedValueOnce({isAxiosError: true, response: {status: 409, data: {message: 'पहले से रेफर किया गया है।'}}});
+  await press('सबमिट करें');
+  expect(texts()).toContain('पहले से रेफर किया गया है।');
+  const dismiss = jest.spyOn(Keyboard, 'dismiss');
+  const modal = renderer.root.findAllByType(Modal).find(item => item.props.visible);
+  await act(async () => modal!.props.onRequestClose());
+  expect(dismiss).toHaveBeenCalled();
+  await press('अपनी सहेली के साथ शेयर करें');
+  expect(renderer.root.findAllByType(TextInput).map(input => input.props.value)).toEqual(['', '']);
+  expect(button('सबमिट करें').props.disabled).toBe(true);
+});
+
+test.each([
+  {status: 200, data: referred},
+  {status: 201, data: {...referred, status: 'paid'}},
+  {status: 201, data: undefined},
+])('does not show success for an unconfirmed referral %#', async response => {
+  await openReferral();
+  await type('सहेली का मोबाइल नंबर', '9000000001');
+  await press('अनुमति');
+  request.mockResolvedValueOnce({status: response.status, data: {success: true, data: response.data}});
+  await press('सबमिट करें');
+  expect(texts()).not.toContain('रेफरल सफल!');
+  expect(texts().some(value => value.includes('गलत डेटा'))).toBe(true);
 });

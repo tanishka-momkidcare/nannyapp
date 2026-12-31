@@ -10,9 +10,10 @@ import {getCurrentPosition} from '../src/services/location/currentPosition';
 
 let mockPermission = true;
 let mockEligible = true;
+let mockActivated = true;
 let mockVendor = 'one';
 jest.mock('../src/context/AuthContext', () => ({
-  useAuth: () => ({vendorId: mockVendor, trackingEligible: mockEligible, locationAccess: mockPermission ? 'always' : 'foreground'}),
+  useAuth: () => ({vendorId: mockVendor, locationActivated: mockActivated, trackingEligible: mockEligible, locationAccess: mockPermission ? 'always' : 'foreground'}),
 }));
 jest.mock('../src/constants/config', () => ({config1: {API_HOST: 'https://example.test'}}));
 jest.mock('../src/services/Axios', () => ({
@@ -69,6 +70,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   mockPermission = true;
   mockEligible = true;
+  mockActivated = true;
   mockVendor = 'one';
   await AsyncStorage.clear();
   await AsyncStorage.setItem(ACCESS_TOKEN_KEY, 'first');
@@ -79,6 +81,16 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => renderer?.unmount());
   jest.useRealTimers();
+});
+
+test('always permission alone cannot start tracking before a location feature opens', async () => {
+  mockActivated = false;
+  await act(async () => { renderer = ReactTestRenderer.create(tree()); });
+  expect(native.startForegroundService).not.toHaveBeenCalled();
+  expect(Geolocation.getCurrentPosition).not.toHaveBeenCalled();
+  mockActivated = true;
+  await act(async () => renderer.update(tree()));
+  expect(native.startForegroundService).toHaveBeenCalledTimes(1);
 });
 
 test('even with always permission the engine and native configuration require stage eligibility', async () => {

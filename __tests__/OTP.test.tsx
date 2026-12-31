@@ -6,7 +6,6 @@ import {OTPScreen} from '../src/screens/auth/OTPScreen';
 import {SignInScreen} from '../src/screens/auth/SignInScreen';
 import {TermsAgreement} from '../src/screens/auth/TermsAgreement';
 import Axios from '../src/services/Axios';
-import {verifyOtp} from '../src/services/authApi';
 
 const mockSignIn = jest.fn();
 jest.mock('../src/context', () => ({
@@ -14,7 +13,6 @@ jest.mock('../src/context', () => ({
   useTheme: () => ({colors: {}, isDark: false}),
 }));
 jest.mock('../src/services/Axios', () => ({post: jest.fn()}));
-jest.mock('../src/services/authApi', () => ({...jest.requireActual('../src/services/authApi'), verifyOtp: jest.fn()}));
 jest.mock('../src/components/CountryCodePicker', () => ({CountryCodePicker: () => null, DEFAULT_COUNTRY: {}}));
 jest.mock('react-native-config', () => ({}));
 jest.mock('react-native-safe-area-context', () => ({
@@ -35,7 +33,7 @@ const change = (index: number, text: string) => act(async () => inputs()[index].
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
-  jest.mocked(Axios.post).mockResolvedValue({data: {success: true}});
+  jest.mocked(Axios.post).mockResolvedValue({status: 200, data: {success: true}});
 });
 
 async function openOtp() {
@@ -96,7 +94,7 @@ test('login and verification scroll once to the final button position when the k
   nextFrame();
   expect(scroll().instance.scrollTo).toHaveBeenCalledTimes(1);
   expect(scroll().instance.scrollTo).toHaveBeenCalledWith({y: 304, animated: true});
-  expect(scroll().findByType(Button).props.label).toBe('सत्यापित करें');
+  expect(scroll().findByType(Button).props.label).toBe('OTP वेरिफाई करें');
   layout(396, 740);
   act(() => DeviceEventEmitter.emit(hide, {endCoordinates: {...metrics, height: 0}}));
   nextFrame();
@@ -107,7 +105,7 @@ test('login and verification scroll once to the final button position when the k
 test('Send OTP navigates immediately and a slow request does not block code entry or start the countdown', async () => {
   let finish!: () => void;
   jest.mocked(Axios.post).mockImplementationOnce(() => new Promise(resolve => {
-    finish = () => resolve({data: {success: true}});
+    finish = () => resolve({status: 200, data: {success: true}});
   }));
   type Props = React.ComponentProps<typeof SignInScreen>;
   const navigate = jest.fn();
@@ -120,6 +118,9 @@ test('Send OTP navigates immediately and a slow request does not block code entr
       <SignInScreen navigation={navigation as Props['navigation']} route={{key: 'login', name: 'SignIn'}} />,
     );
   });
+  const loginText = renderer.root.findAllByType(Text).map(item => item.props.children);
+  expect(loginText).toContain('लॉगिन करें या नया खाता बनाएं');
+  expect(loginText).not.toContain('नया खाता बनाएं (Sign Up)');
   await change(0, '0000000000');
   expect(renderer.root.findByType(Button).props.disabled).toBe(true);
   act(() => renderer.root.findByType(TermsAgreement).props.onChange(true));
@@ -132,7 +133,7 @@ test('Send OTP navigates immediately and a slow request does not block code entr
   expect(inputs()).toHaveLength(6);
   expect(renderer.root.findAllByType(ActivityIndicator)).toHaveLength(1);
   const labels = () => renderer.root.findAllByType(Text).map(text => text.props.children);
-  expect(labels()).not.toContain('49 सेकंड में पुनः भेजें');
+  expect(labels()).not.toContain('49 सेकंड में दोबारा भेजें');
   expect(Axios.post).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/send-otp$/), {mobile: '0000000000'},
     expect.objectContaining({timeout: 15_000}));
   await act(async () => renderer.unmount());
@@ -146,25 +147,25 @@ test('Send OTP navigates immediately and a slow request does not block code entr
   expect(renderer.root.findAllByType(ActivityIndicator)).toHaveLength(0);
   expect(renderer.root.findAllByType(Text).some(text => String(text.props.children).includes('OTP भेज दिया गया है'))).toBe(true);
   expect(renderer.root.findAllByProps({accessibilityRole: 'progressbar'})).toHaveLength(0);
-  expect(labels()).toContain('49 सेकंड में पुनः भेजें');
+  expect(labels()).toContain('49 सेकंड में दोबारा भेजें');
   await act(async () => { jest.advanceTimersByTime(1000); });
-  expect(labels()).toContain('48 सेकंड में पुनः भेजें');
+  expect(labels()).toContain('48 सेकंड में दोबारा भेजें');
   await act(async () => { jest.advanceTimersByTime(48_000); });
-  expect(labels()).toContain('पुनः भेजें');
+  expect(labels()).toContain('दोबारा भेजें');
   expect(Axios.post).toHaveBeenCalledTimes(1);
 });
 
-test('a failed send shows the server error and lets the user retry without waiting or sending twice', async () => {
-  jest.mocked(Axios.post).mockResolvedValueOnce({data: {success: false, message: 'Please try again'}});
+test('a failed send shows a Hindi network error and lets the user retry without waiting or sending twice', async () => {
+  jest.mocked(Axios.post).mockRejectedValueOnce({isAxiosError: true, message: 'Network Error'});
   await openOtp();
-  expect(renderer.root.findAllByType(Text).map(text => text.props.children)).toContain('Please try again');
+  expect(renderer.root.findAllByType(Text).map(text => text.props.children)).toContain('नेटवर्क एरर। इंटरनेट चेक करके फिर कोशिश करें।');
   const resend = renderer.root.findAllByType(TouchableOpacity).find(item =>
-    item.findAllByType(Text).some(text => text.props.children === 'पुनः भेजें'),
+    item.findAllByType(Text).some(text => text.props.children === 'दोबारा भेजें'),
   )!;
   expect(resend.props.disabled).toBe(false);
   await act(async () => { resend.props.onPress(); resend.props.onPress(); });
   expect(Axios.post).toHaveBeenCalledTimes(2);
-  expect(renderer.root.findAllByType(Text).map(text => text.props.children)).not.toContain('Please try again');
+  expect(renderer.root.findAllByType(Text).map(text => text.props.children)).not.toContain('नेटवर्क एरर। इंटरनेट चेक करके फिर कोशिश करें।');
   expect(inputs()[0].props.editable).toBe(true);
 });
 
@@ -176,24 +177,110 @@ test('pasting a full code into a later box replaces the whole OTP and preserves 
   expect(values()).toEqual(['0', '1', '2', '3', '4', '5']);
   const verify = renderer.root.findByType(Button);
   expect(verify.props.disabled).toBe(false);
-  jest.mocked(verifyOtp).mockRejectedValueOnce(new Error('Invalid code'));
+  jest.mocked(Axios.post).mockRejectedValueOnce({isAxiosError: true, response: {
+    status: 400, data: {success: false, code: 'INVALID_OTP', message: 'गलत OTP। फिर कोशिश करें।'},
+  }});
   await act(async () => verify.props.onPress());
-  expect(verifyOtp).toHaveBeenCalledWith('0000000000', '012345');
+  expect(mockSignIn).not.toHaveBeenCalled();
+  expect(renderer.root.findAllByType(Text).map(text => text.props.children)).toContain('गलत OTP। फिर कोशिश करें।');
+  expect(Axios.post).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/verify-otp$/),
+    {mobile: '0000000000', otp: '012345'}, expect.any(Object));
   await change(5, '5654321');
   expect(values()).toEqual(['6', '5', '4', '3', '2', '1']);
 });
 
-test('verified login carries the signed-in profile and the terms choice into the session', async () => {
+const verified = {
+  accessToken: 'access', refreshToken: 'refresh', expiresIn: 900,
+  vendor: {id: 'one', mobile: '0000000000', firstName: 'Asha', lastName: 'Devi'},
+};
+
+test('two fast verify taps submit one OTP and open one session', async () => {
   await openOtp();
-  jest.mocked(verifyOtp).mockResolvedValueOnce({
-    accessToken: 'access', refreshToken: 'refresh', expiresIn: 600,
-    vendor: {id: 'one', mobile: '0000000000', firstName: 'Asha', lastName: 'Devi'},
-  });
+  await change(0, '012345');
+  const post = jest.mocked(Axios.post).mockClear();
+  post.mockResolvedValue({status: 200, data: {success: true, data: {...verified, isNewUser: false, onboardingProgress: null}}});
+  const verify = renderer.root.findByType(Button).props.onPress;
+  await act(async () => { await Promise.all([verify(), verify()]); });
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(mockSignIn).toHaveBeenCalledTimes(1);
+});
+
+test('expired OTP requires a fresh send before verification', async () => {
+  await openOtp();
+  await change(0, '012345');
+  jest.mocked(Axios.post).mockRejectedValueOnce({isAxiosError: true, response: {
+    status: 400, data: {success: false, code: 'OTP_EXPIRED', message: 'नया OTP मंगाएँ।'},
+  }});
+  await act(async () => renderer.root.findByType(Button).props.onPress());
+  expect(values().join('')).toBe('');
+  expect(inputs()[0].props.editable).toBe(false);
+  expect(renderer.root.findByType(Button).props.disabled).toBe(true);
+  const resend = renderer.root.findAllByType(TouchableOpacity).find(item =>
+    item.findAllByType(Text).some(text => text.props.children === 'दोबारा भेजें'),
+  )!;
+  await act(async () => resend.props.onPress());
+  expect(Axios.post).toHaveBeenLastCalledWith(expect.stringMatching(/send-otp$/), {mobile: '0000000000'}, expect.any(Object));
+  expect(inputs()[0].props.editable).toBe(true);
+});
+
+test('rate limited OTP sends wait for Retry-After before enabling resend', async () => {
+  jest.mocked(Axios.post).mockRejectedValueOnce({isAxiosError: true, response: {
+    status: 429, headers: {'retry-after': '8'}, data: {success: false, message: 'Please wait 8 seconds.'},
+  }});
+  await openOtp();
+  const resend = renderer.root.findAllByType(TouchableOpacity).find(item =>
+    item.findAllByType(Text).some(text => text.props.children === 'दोबारा भेजें'),
+  )!;
+  expect(renderer.root.findAllByType(Text).map(text => text.props.children)).toContain('Please wait 8 seconds.');
+  act(() => { jest.advanceTimersByTime(7999); });
+  expect(resend.props.disabled).toBe(true);
+  act(() => { jest.advanceTimersByTime(1); });
+  expect(resend.props.disabled).toBe(false);
+  expect(Axios.post).toHaveBeenCalledTimes(1);
+});
+
+test.each([true, false])('verified login carries isNewUser=%s, profile and consent into the session', async isNewUser => {
+  await openOtp();
+  const onboardingProgress = isNewUser ? {nextStep: 'personal', answers: {}} : null;
+  jest.mocked(Axios.post).mockResolvedValueOnce({status: 200, data: {success: true, data: {...verified, isNewUser, onboardingProgress}}});
   await change(0, '123456');
   await act(async () => renderer.root.findByType(Button).props.onPress());
   expect(mockSignIn).toHaveBeenCalledWith('access', 'refresh', 'one', '0000000000', {
-    name: 'Asha Devi', termsAccepted: true,
+    name: 'Asha Devi', termsAccepted: true, onboardingProgress,
   });
+});
+
+test.each([undefined, 'false', 1])('invalid signup flag %s stops login without exposing field names', async isNewUser => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await openOtp();
+  jest.mocked(Axios.post).mockResolvedValueOnce({status: 200, data: {success: true, data: {...verified, isNewUser}}});
+  await change(0, '123456');
+  await act(async () => renderer.root.findByType(Button).props.onPress());
+  expect(mockSignIn).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledWith('[Signup]', expect.stringContaining('data.isNewUser'));
+  expect(renderer.root.findAllByType(Text).map(node => node.props.children)).toContain('सर्वर से सही जानकारी नहीं मिली। फिर कोशिश करें।');
+});
+
+test('a user-not-found response without verified credentials is not a new signup', async () => {
+  await openOtp();
+  jest.mocked(Axios.post).mockRejectedValueOnce({isAxiosError: true, response: {
+    status: 404, data: {success: false, message: 'User not found'},
+  }});
+  await change(0, '123456');
+  await act(async () => renderer.root.findByType(Button).props.onPress());
+  expect(mockSignIn).not.toHaveBeenCalled();
+  expect(renderer.root.findAllByType(Text).map(node => node.props.children)).toContain('User not found');
+});
+
+test('OTP on a fresh install restores saved answers instead of restarting signup', async () => {
+  await openOtp();
+  const onboardingProgress = {nextStep: 'jobs', answers: {
+    fullName: 'Demo', age: 22, religion: 'Christian', gender: 'Female', hasWorkExperience: false, previousWork: [],
+  }};
+  jest.mocked(Axios.post).mockResolvedValueOnce({status: 200, data: {success: true, data: {...verified, isNewUser: true, onboardingProgress}}});
+  await change(0, '123456');
+  await act(async () => renderer.root.findByType(Button).props.onPress());
+  expect(mockSignIn).toHaveBeenCalledWith('access', 'refresh', 'one', '0000000000', expect.objectContaining({onboardingProgress}));
 });
 
 test('partial paste starts in the selected box and backspace still removes one digit', async () => {

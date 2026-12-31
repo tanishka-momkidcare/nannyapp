@@ -1,6 +1,5 @@
 export type AuthStackParamList = {
   SignIn: undefined;
-  SignUp: undefined;
   Terms: undefined;
   OTPVerification: {phone: string; termsAccepted: boolean};
 };
@@ -14,14 +13,14 @@ export type BottomTabParamList = {
 };
 
 export type AppStackParamList = {
-  LocationPermission: undefined;
-  JobLocationSetup: undefined;
+  SignUp: undefined;
   MainTabs: {screen: keyof BottomTabParamList} | undefined;
   BankAccount: undefined;
   Earnings: undefined;
   Insurance: undefined;
   ReferEarn: undefined;
   About: undefined;
+  Agreement: undefined;
   Privacy: undefined;
   Terms: undefined;
   Chat: undefined;

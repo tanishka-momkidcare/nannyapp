@@ -1,21 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Dimensions,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
-import { AuthFormScrollView } from './AuthFormScrollView';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AuthFormScrollView, AuthHeading } from './AuthFormScrollView';
+import { ScreenWrapper } from '../../components/ScreenWrapper';
 import Svg, { Path } from 'react-native-svg';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../../navigation/types';
-import { LoginScreenMomWithBaby } from '../../assets/images/LoginScreenMomWithBaby';
-import { MKCLogo } from '../../assets/images/MKCLogo';
-import { MKCLogoIconBlue } from '../../assets/images/MKCLogoIconBlue';
 import { LoginScreenBottomIcon } from '../../assets/images/LoginScreenBottomIcon';
 import {
   CountryCodePicker,
@@ -29,17 +23,15 @@ import { FontSizes, BorderRadius, Spacing } from '../../constants';
 import { GreyLockIcon } from '../../assets/images/GreyLockIcon';
 import { TermsAgreement } from './TermsAgreement';
 
-const { width } = Dimensions.get('window');
-
 type Props = NativeStackScreenProps<AuthStackParamList, 'SignIn'>;
 
 export function SignInScreen({ navigation }: Props) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const [phone, setPhone] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [openingOtp, setOpeningOtp] = useState(false);
-  const canSubmit = phone.trim().length === 10 && agreed && !openingOtp;
+  const canSubmit = /^\d{10}$/.test(phone.trim()) && agreed && !openingOtp;
 
   useEffect(() => navigation.addListener('focus', () => setOpeningOtp(false)), [navigation]);
 
@@ -50,35 +42,9 @@ export function SignInScreen({ navigation }: Props) {
   }
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: colors.background }]}
-    >
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
-
+    <ScreenWrapper style={styles.container}>
       <AuthFormScrollView>
-        <View style={styles.heroSection}>
-          <View style={styles.heroImageWrap}>
-            <LoginScreenMomWithBaby width={width * 0.8} height={width * 0.62} />
-          </View>
-        </View>
-        <View style={styles.logoContainer}>
-          <MKCLogoIconBlue
-            width={150}
-            height={150}
-            style={styles.logoIcon}
-          />
-          <MKCLogo
-            width={98}
-            height={41}
-            style={styles.logoMain}
-          />
-        </View>
-        <Text style={[styles.title, { color: colors.text }]}>
-          लॉगिन करें
-        </Text>
+        <AuthHeading title="लॉगिन करें या नया खाता बनाएं" />
         <Text style={[styles.subtitle, { color: colors.textMuted }]}>
           अपना मोबाइल नंबर दर्ज करके शुरू करें
         </Text>
@@ -132,68 +98,20 @@ export function SignInScreen({ navigation }: Props) {
           style={styles.button}
           onPress={handleSendOTP}
         />
-        <TouchableOpacity
-          accessibilityRole="link"
-          style={styles.signUp}
-          onPress={() => navigation.navigate('SignUp')}>
-          <Text style={[styles.signUpText, {color: colors.textBlue}]}>
-            नया खाता बनाएं (Sign Up)
-          </Text>
-        </TouchableOpacity>
       </AuthFormScrollView>
 
       {/* ── Bottom-right decorative icon ── */}
       <BottomRightDecoration
         icon={<LoginScreenBottomIcon width={280} height={280} />}
       />
-    </SafeAreaView>
+    </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    overflow: 'hidden',
-  },
+  container: {overflow: 'hidden'},
   flex: {
     flex: 1,
-  },
-  logoIcon: {
-    marginLeft: -88,
-    marginTop: -100,
-  },
-  logoMain: {
-    paddingHorizontal: 24,
-    marginTop: -50,
-  },
-
-  /* ── Hero ── */
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: width * 0.75,
-    marginTop: 20,
-  },
-  heroImageWrap: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  /* ── Logo ── */
-  logoContainer: {
-    paddingHorizontal: 0,
-    marginBottom: 14,
-    gap: 2,
-  },
-
-  /* ── Text ── */
-  title: {
-    fontSize: FontSizes.title,
-    fontWeight: '800',
-    paddingHorizontal: Spacing.lg,
-    marginBottom: 4,
-    lineHeight: 28,
   },
   subtitle: {
     fontSize: FontSizes.caption,
@@ -231,17 +149,6 @@ const styles = StyleSheet.create({
     marginBottom: 22,
     lineHeight: 18,
     paddingHorizontal: Spacing.lg,
-  },
-
-  signUp: {
-    alignSelf: 'center',
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  signUpText: {
-    fontSize: FontSizes.caption,
-    fontWeight: '600',
   },
 
   /* ── Button ── */

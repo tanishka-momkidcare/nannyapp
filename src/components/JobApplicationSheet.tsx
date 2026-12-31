@@ -27,6 +27,7 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme } from '../context/ThemeContext';
 import { Button } from './Button';
+import { RadioOption } from './RadioOption';
 
 // ─── Decorative SVGs ──────────────────────────────────────────────────────────
 
@@ -148,33 +149,15 @@ function QuestionField({ question, isMbm, value, onChange }: QuestionFieldProps)
           style={s.radioGrid}
           accessibilityRole="radiogroup"
           accessibilityLabel={question.question.hi}>
-          {question.options?.map(opt => {
-            const isSelected = selected === opt.id;
-            return (
-              <TouchableOpacity
-                key={opt.id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: isSelected }}
-                style={s.radioRow}
-                activeOpacity={0.75}
-                onPress={() => onChange(opt.id)}>
-                <View
-                  style={[
-                    s.radioCircle,
-                    isDark && { borderColor: colors.textSecondary },
-                    isSelected && { borderColor: colors.primary },
-                    isMbm && isSelected && { backgroundColor: colors.primary },
-                  ]}>
-                  {isSelected && (isMbm
-                    ? <CheckIcon color="#fff" />
-                    : <View style={[s.radioDot, { backgroundColor: colors.primary }]} />)}
-                </View>
-                <Text style={[s.radioLabel, isDark && { color: colors.text }]}>
-                  {opt.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+          {question.options?.map(opt => (
+            <RadioOption
+              key={opt.id}
+              label={opt.label}
+              checked={selected === opt.id}
+              checkedIcon={isMbm ? <CheckIcon color="#fff" /> : undefined}
+              onPress={() => onChange(opt.id)}
+            />
+          ))}
         </View>
       );
 
@@ -717,36 +700,6 @@ const s = StyleSheet.create({
   radioGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-  },
-  radioRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexGrow: 1,
-    minWidth: '50%',
-    maxWidth: '100%',
-    minHeight: 44,
-    paddingEnd: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    gap: Spacing.sm,
-  },
-  radioCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: '#7E7E7E',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  radioLabel: {
-    ...Typography.h3,
-    color: '#374151',
-    flexShrink: 1,
   },
   // Multi-select options
   optionsGrid: {

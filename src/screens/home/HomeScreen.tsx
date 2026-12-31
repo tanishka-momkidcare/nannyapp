@@ -26,11 +26,13 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { AppStackParamList } from '../../navigation/types';
 import { FontSizes, Spacing, Layout, BorderRadius, scaleFont, scaleLineHeight, Typography } from '../../constants';
 import { ProfilePhoto } from '../../components/ProfilePhoto';
-import type { VendorHomeData, VendorHomeLocation } from '../../services/authApi';
+import type { VendorHomeData } from '../../services/authApi';
+import { fetchReferralHistory } from '../../services/referralApi';
 import { MKCLogo } from '../../assets/images/MKCLogo';
 import { MKCLogoIconBlue } from '../../assets/images/MKCLogoIconBlue';
 import { BlurEllipse, SoftCircle } from '../../components';
 import { JobApplicationSheet } from '../../components/JobApplicationSheet';
+import { ApplicationLocation } from './ApplicationLocation';
 import { Breathe, Reveal } from '../../components/Motion';
 import { FaqItem } from '../../components/FaqItem';
 import { Glyph } from '../../components/Glyph';
@@ -156,7 +158,7 @@ const BENEFIT_SLIDES = [
     id: 'referral',
     title: '₹1000 तक बोनस',
     subtitle: 'अपनी सहेली को काम दिलवाएं',
-    desc: 'अपनी सहेली को हमारे साथ जोड़ें और हर सफल जॉइनिंग पर बोनस पाएं',
+    desc: 'काम के प्रकार और जाँच के बाद बोनस मिल सकता है।',
     cta: 'रेफर करें',
     image: null,
   },
@@ -277,14 +279,15 @@ function JobTypeCard({
 export function HomeScreen() {
   const { colors, isDark } = useTheme();
   const {
-    vendorName, vendorMobile, vendorLocation, updateVendorLocation, loadVendorHome,
-    locationAccess, refreshLocationAccess, trackingEligible,
+    vendorName, vendorMobile, vendorLocation: address, loadVendorHome,
+    locationAccess, locationActivated, hasJobLocation, refreshLocationAccess, trackingEligible,
   } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const { handleScroll, show } = useTabBarVisibility();
   const insets = useSafeAreaInsets();
   const [expandedFaq, setExpandedFaq] = useState<number | null>(0);
   const [slidesPaused, setSlidesPaused] = useState(false);
+  const [referralCount, setReferralCount] = useState<number | null>(null);
   const reduceMotion = useReducedMotion();
   const [viewportHeight, setViewportHeight] = useState(0);
   const [whyTop, setWhyTop] = useState<number | null>(null);
@@ -321,7 +324,6 @@ export function HomeScreen() {
   }, []);
   const reveal = { scrollY, viewportHeight, reduceMotion };
   const [homeVendor, setHomeVendor] = useState<VendorHomeData['vendor'] | null>(null);
-  const [primaryLocation, setPrimaryLocation] = useState<VendorHomeLocation | null>(null);
   const [jobSheetVisible, setJobSheetVisible] = useState(false);
   const [jobSheetHours, setJobSheetHours] = useState<'24-hours' | '10-hours'>('24-hours');
   const [jobSheetCategory, setJobSheetCategory] = useState<JobCategoryInfo | undefined>(undefined);
@@ -333,9 +335,14 @@ export function HomeScreen() {
   const email = homeVendor?.email?.trim();
   const mbmGreen = isDark ? '#A6D9AE' : '#4F7A57';
   const avatarInitial = displayName?.charAt(0).toUpperCase();
-  const address = primaryLocation?.address || vendorLocation;
+  const canApply = locationActivated && locationAccess !== null && locationAccess !== 'none' && hasJobLocation;
+  function closeApplication() {
+    setJobSheetVisible(false);
+    setJobSheetCategory(undefined);
+  }
   const locationLabel = address || 'Location not set';
-  const showLocationReminder = trackingEligible && (locationAccess === 'foreground' || locationAccess === 'approximate');
+  const showLocationReminder = Platform.OS === 'android' && locationActivated && trackingEligible &&
+    (locationAccess === 'foreground' || locationAccess === 'approximate');
   const actionCards = showLocationReminder ? ACTION_CARDS_WITH_LOCATION : ACTION_CARDS;
   const warningColor = isDark ? '#FFD483' : '#855306';
 
@@ -388,18 +395,16 @@ export function HomeScreen() {
       if (__DEV__ && home.vendor.category !== null && typeof home.vendor.category !== 'string') {
         console.warn('[HomeScreen] vendor.category is missing from the home response');
       }
-      setPrimaryLocation(home.primaryLocation);
-      if (home.primaryLocation && home.primaryLocation.address !== vendorLocation) {
-        await updateVendorLocation(home.primaryLocation.address);
-      }
-    } catch (err: any) {
-      if (__DEV__) console.warn('[HomeScreen] fetchVendorHome error:', err?.message);
+    } catch (error) {
+      console.warn('[HomeScreen] Could not load vendor data', error instanceof Error ? error.message : 'Request failed');
     }
-  }, [loadVendorHome, updateVendorLocation, vendorLocation]);
+  }, [loadVendorHome]);
 
   const focused = useRef(false);
   useEffect(() => {
+    let referralRequest = 0;
     const unsubscribeBlur = navigation.addListener('blur', () => {
+      referralRequest++;
       focused.current = false;
       setSlidesPaused(true);
     });
@@ -410,10 +415,19 @@ export function HomeScreen() {
       show();
       setExpandedFaq(0);
       void loadHomeData();
+      const request = ++referralRequest;
+      fetchReferralHistory(1, 1).then(({total}) => {
+        if (request === referralRequest) setReferralCount(total);
+      }).catch(() => {
+        if (request !== referralRequest) return;
+        setReferralCount(null);
+        console.warn('[HomeScreen] Could not load referral count');
+      });
     };
     const unsubscribe = navigation.addListener('focus', onFocus);
     if (navigation.isFocused()) onFocus();
     return () => {
+      referralRequest++;
       unsubscribeBlur();
       unsubscribe();
     };
@@ -686,7 +700,9 @@ export function HomeScreen() {
                   )}
                   <View style={styles.benefitOfferLeft}>
                     <Text style={[styles.benefitOfferTitle, { color: colors.text }]}>{item.title}</Text>
-                    <Text style={[styles.benefitOfferSubtitle, {color: mutedText}]}>{item.subtitle}</Text>
+                    <Text style={[styles.benefitOfferSubtitle, {color: mutedText}]}>
+                      {isReferral && referralCount !== null ? `कुल रेफरल: ${referralCount}` : item.subtitle}
+                    </Text>
                     <Text style={[styles.benefitOfferSubtitle, styles.benefitOfferDesc, {color: mutedText}]}>{item.desc}</Text>
                     <TouchableOpacity
                       style={[styles.benefitOfferBtn, { backgroundColor: colors.primary }]}
@@ -837,13 +853,14 @@ export function HomeScreen() {
         </View>
       )}
 
+      {jobSheetVisible && !canApply && <ApplicationLocation onClose={closeApplication} />}
       <JobApplicationSheet
-        visible={jobSheetVisible}
+        visible={jobSheetVisible && canApply}
         hoursType={jobSheetHours}
         jobCategory={jobSheetCategory}
         applicant={{...(name && {name}), ...(phone && {phone}), ...(email && {email})}}
         vendorAddress={address || ''}
-        onClose={() => { setJobSheetVisible(false); setJobSheetCategory(undefined); }}
+        onClose={closeApplication}
       />
 
     </View>

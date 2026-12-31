@@ -49,6 +49,7 @@ class LocationForegroundService : Service(), Application.ActivityLifecycleCallba
         private const val KEY_API_BASE = "apiBaseUrl"
         private const val KEY_AUTH_TOKEN = "authToken"
         private const val KEY_SERVICE_ACTIVE = "serviceActive"
+        private const val KEY_ACTIVATED_VENDOR = "locationActivatedVendor"
         private const val KEY_STAGE_VERIFIED_VENDOR = "stageVerifiedVendor"
         private const val KEEPALIVE_WORK_NAME = "location_keepalive"
         private const val KEY_FENCE = "shiftFence"
@@ -74,6 +75,8 @@ class LocationForegroundService : Service(), Application.ActivityLifecycleCallba
             if (prefs.getString(KEY_VENDOR_ID, null) != vendorId) clearFence(context)
             prefs.edit()
                 .putString(KEY_VENDOR_ID, vendorId)
+                // Configurations from before feature-level activation must not restart on boot.
+                .putString(KEY_ACTIVATED_VENDOR, vendorId)
                 // Only the release tracking provider requires a verified Home stage before saving.
                 .putString(KEY_STAGE_VERIFIED_VENDOR, if (BuildConfig.DEBUG) null else vendorId)
                 .putString(KEY_API_BASE, apiBase)
@@ -95,6 +98,7 @@ class LocationForegroundService : Service(), Application.ActivityLifecycleCallba
             val vendor = prefs.getString(KEY_VENDOR_ID, null)
             return prefs.getBoolean(KEY_SERVICE_ACTIVE, false) &&
                 !vendor.isNullOrBlank() &&
+                prefs.getString(KEY_ACTIVATED_VENDOR, null) == vendor &&
                 (BuildConfig.DEBUG || prefs.getString(KEY_STAGE_VERIFIED_VENDOR, null) == vendor) &&
                 !prefs.getString(KEY_API_BASE, null).isNullOrBlank() &&
                 !prefs.getString(KEY_AUTH_TOKEN, null).isNullOrBlank() &&

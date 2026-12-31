@@ -1,5 +1,5 @@
 import React from 'react';
-import {ScrollView, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle} from 'react-native';
+import {ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle} from 'react-native';
 import {ScreenWrapper} from '../../components/ScreenWrapper';
 import {ScreenHeader} from '../../components/ScreenHeader';
 import {Glyph} from '../../components/Glyph';
@@ -97,20 +97,6 @@ export function Bullet({
   );
 }
 
-export function LinkRow({title, sub, onPress}: {title: string; sub?: string; onPress?: () => void}) {
-  const {colors} = useTheme();
-  const muted = useMuted();
-  return (
-    <TouchableOpacity accessibilityRole="button" disabled={!onPress} style={styles.link} onPress={onPress}>
-      <View style={styles.flex}>
-        <Text style={[styles.bulletTitle, {color: colors.text}]}>{title}</Text>
-        {!!sub && <Text style={[styles.note, {color: muted}]}>{sub}</Text>}
-      </View>
-      {!!onPress && <Glyph name="next" size={scaleFont(16)} color={muted} />}
-    </TouchableOpacity>
-  );
-}
-
 export const styles = StyleSheet.create({
   content: {paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.xxl},
   flex: {flex: 1, minWidth: 0},
@@ -123,5 +109,4 @@ export const styles = StyleSheet.create({
   mark: {width: scaleFont(16), height: Typography.body.lineHeight, alignItems: 'center', justifyContent: 'center'},
   dot: {width: scaleFont(6), height: scaleFont(6), borderRadius: BorderRadius.pill},
   bulletTitle: {...Typography.bodyBold},
-  link: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 48},
 });

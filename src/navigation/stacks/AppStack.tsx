@@ -1,16 +1,15 @@
 import React, {useEffect, useState} from 'react';
 import {
-  ActivityIndicator,
   AppState,
   Platform,
   StyleSheet,
+  Text,
   View,
 } from 'react-native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {
   HomeScreen,
-  JobLocationSetupScreen,
   ProfileSettingsScreen,
   ProfileScreen,
   EditLocationScreen,
@@ -19,6 +18,7 @@ import {
   InsuranceScreen,
   ReferEarnScreen,
   AboutScreen,
+  AgreementScreen,
   PrivacyScreen,
   TermsScreen,
   JobsScreen,
@@ -27,7 +27,9 @@ import {
   LocationDebugScreen,
   CreateShiftScreen,
 } from '../../screens';
-import {LocationPermissionScreen} from '../../screens/home/LocationPermissionScreen';
+import {LocationFeature} from '../../screens/home/LocationFeature';
+import {Button} from '../../components/Button';
+import {SignUpScreen} from '../../screens/auth/SignUpScreen';
 import {ChatScreen} from '../../screens/chat/ChatScreen';
 import {GlassPillTabBar} from '../../components/GlassPillTabBar';
 import {tabTransition} from '../tabTransition';
@@ -55,21 +57,35 @@ function BottomTabs() {
   );
 }
 
+function JobArea() {
+  return <LocationFeature><EditLocationScreen /></LocationFeature>;
+}
+
+function Shift() {
+  return <LocationFeature><CreateShiftScreen /></LocationFeature>;
+}
+
+function LocationDebug() {
+  return <LocationFeature><LocationDebugScreen /></LocationFeature>;
+}
+
 export function AppStack() {
   const {
-    locationAccess,
-    hasJobLocation,
+    locationActivated,
+    needsSignup,
+    restoreError,
+    restoreWaiting,
+    restoreSignup,
+    retrySignupLocation,
     loadVendorHome,
     refreshLocationAccess,
-    setHasJobLocation,
   } = useAuth();
   const {colors} = useTheme();
-  const canEnter = locationAccess !== null && locationAccess !== 'none';
-  const [checkedLocations, setCheckedLocations] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
+    if (needsSignup || restoreError || retrySignupLocation || !locationActivated || Platform.OS !== 'android') return;
     void refreshLocationAccess();
-    if (Platform.OS !== 'android') return;
     const sub = AppState.addEventListener('change', state => {
       if (state !== 'active') return;
       void refreshLocationAccess();
@@ -78,55 +94,43 @@ export function AppStack() {
       }
     });
     return () => sub.remove();
-  }, [refreshLocationAccess, loadVendorHome]);
+  }, [refreshLocationAccess, loadVendorHome, needsSignup, restoreError, retrySignupLocation, locationActivated]);
 
-  useEffect(() => {
-    if (!canEnter || hasJobLocation || checkedLocations) return;
-    let cancelled = false;
-    loadVendorHome().then(home => {
-      if (!cancelled && (home.primaryLocation || home.secondaryLocations.length > 0)) {
-        return setHasJobLocation(true);
-      }
-    }).catch(() => {
-      console.warn('[JobLocation] Could not check existing locations');
-    }).finally(() => {
-      if (!cancelled) setCheckedLocations(true);
-    });
-    return () => { cancelled = true; };
-  }, [canEnter, hasJobLocation, checkedLocations, loadVendorHome, setHasJobLocation]);
-
-  if (locationAccess === null || (canEnter && !hasJobLocation && !checkedLocations)) {
-    const loader = (
+  if (restoreError || retrySignupLocation) {
+    return (
       <View style={[loadStyles.container, {backgroundColor: colors.background}]}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <Text accessibilityRole="alert" style={{color: colors.text}}>
+          {restoreError || 'साइनअप पूरा हो गया है। जॉब लोकेशन सेव करने के लिए फिर कोशिश करें।'}
+        </Text>
+        <Button label="फिर कोशिश करें" disabled={restoreWaiting} loading={retrying} onPress={async () => {
+          setRetrying(true);
+          if (retrySignupLocation) await retrySignupLocation();
+          else await restoreSignup();
+          setRetrying(false);
+        }} />
       </View>
     );
-    return locationAccess === null ? loader : <LocationTrackingProvider>{loader}</LocationTrackingProvider>;
   }
 
   return (
     <LocationTrackingProvider>
       {/* One quick fade (150ms) for every screen; Android's slides take 400ms. */}
       <Stack.Navigator screenOptions={{headerShown: false, animation: 'fade'}}>
-        {!canEnter ? (
-          <Stack.Screen name="LocationPermission" component={LocationPermissionScreen} />
-        ) : !hasJobLocation ? (
-          <Stack.Group navigationKey="job-location-setup">
-            <Stack.Screen name="JobLocationSetup" component={JobLocationSetupScreen} />
-            <Stack.Screen name="EditLocation" component={EditLocationScreen} />
-          </Stack.Group>
+        {needsSignup ? (
+          <Stack.Screen name="SignUp" component={SignUpScreen} />
         ) : (
           <>
             <Stack.Screen name="MainTabs" component={BottomTabs} />
             <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} />
-            <Stack.Screen name="EditLocation" component={EditLocationScreen} />
-            <Stack.Screen name="LocationDebug" component={LocationDebugScreen} />
-            <Stack.Screen name="CreateShift" component={CreateShiftScreen} />
+            <Stack.Screen name="EditLocation" component={JobArea} />
+            <Stack.Screen name="LocationDebug" component={LocationDebug} />
+            <Stack.Screen name="CreateShift" component={Shift} />
             <Stack.Screen name="BankAccount" component={BankAccountScreen} />
             <Stack.Screen name="Earnings" component={EarningsScreen} />
             <Stack.Screen name="Insurance" component={InsuranceScreen} />
             <Stack.Screen name="ReferEarn" component={ReferEarnScreen} />
             <Stack.Screen name="About" component={AboutScreen} />
+            <Stack.Screen name="Agreement" component={AgreementScreen} />
             <Stack.Screen name="Privacy" component={PrivacyScreen} />
             <Stack.Screen name="Terms" component={TermsScreen} />
             <Stack.Screen name="Chat" component={ChatScreen} />
@@ -138,5 +142,5 @@ export function AppStack() {
 }
 
 const loadStyles = StyleSheet.create({
-  container: {flex: 1, alignItems: 'center', justifyContent: 'center'},
+  container: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16},
 });

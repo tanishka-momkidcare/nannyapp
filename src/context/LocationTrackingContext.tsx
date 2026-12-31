@@ -44,7 +44,7 @@ const LocationTrackingContext = createContext<LocationTrackingContextType>({
 });
 
 export function LocationTrackingProvider({children}: {children: React.ReactNode}) {
-  const {vendorId, locationAccess, trackingEligible} = useAuth();
+  const {vendorId, locationAccess, trackingEligible, locationActivated} = useAuth();
   const [trackingState, setTrackingState] = useState(locationTrackingEngine.getState());
   const [activeShift, setActiveShift] = useState<ShiftAssignment | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
@@ -52,7 +52,7 @@ export function LocationTrackingProvider({children}: {children: React.ReactNode}
   const [sendCount, setSendCount] = useState(0);
   const shiftRef = useRef<ShiftAssignment | null>(null);
   const shiftVersion = useRef(0);
-  const enabled = !!vendorId && trackingEligible && locationAccess === 'always';
+  const enabled = !!vendorId && locationActivated && trackingEligible && locationAccess === 'always';
 
   const startShift = useCallback(async (shift: ShiftAssignment) => {
     if (!enabled || shift.nannyId !== vendorId || !shift.shiftId ||

@@ -43,9 +43,9 @@ nannyApp/
 │   │   ├── onboarding/
 │   │   │   └── WelcomeScreen.tsx   # 3-slide onboarding (first launch only)
 │   │   ├── auth/
-│   │   │   ├── SignUpScreen.tsx    # Registration form preview (no API yet)
+│   │   │   ├── SignUpScreen.tsx    # Authenticated new-user questionnaire
 │   │   │   ├── OTPScreen.tsx       # SMS verification, including six-digit paste
-│   │   │   └── SignInScreen.tsx    # Login form
+│   │   │   └── SignInScreen.tsx    # Shared login / signup form
 │   │   └── home/
 │   │       └── HomeScreen.tsx      # Protected home screen
 │   ├── services/                   # API layer (future)
@@ -57,41 +57,12 @@ nannyApp/
 ## Navigation Flow
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                    App Launch                        │
-│                       │                              │
-│              ┌────────▼────────┐                     │
-│              │  Loading Splash  │                    │
-│              │  (AsyncStorage)  │                    │
-│              └────────┬────────┘                     │
-│                       │                              │
-│         ┌─────────────┼──────────────┐               │
-│         ▼             ▼              ▼               │
-│   First Launch    Not Logged In   Logged In          │
-│         │             │              │               │
-│   ┌─────▼─────┐  ┌───▼────┐   ┌────▼─────┐         │
-│   │ Onboarding│  │ SignIn  │   │  Home    │         │
-│   │ (3 slides)│  │Screen  │   │ (Protected)│        │
-│   └─────┬─────┘  └───┬────┘   └──────────┘         │
-│         │             │                              │
-│   Skip / Get Started  │                              │
-│         │        ┌────▼────┐                         │
-│         └───────►│ SignIn  │◄──────┐                 │
-│                  └────┬────┘       │                 │
-│                       │      "Already have           │
-│                  "Sign In"    an account?"            │
-│                       │            │                 │
-│                  ┌────▼────┐       │                 │
-│                  │ SignUp  │───────┘                  │
-│                  └────┬────┘                         │
-│                       │                              │
-│                  Authenticated                       │
-│                       │                              │
-│                  ┌────▼─────┐                        │
-│                  │  Home    │                        │
-│                  │(Protected)│                       │
-│                  └──────────┘                        │
-└─────────────────────────────────────────────────────┘
+Welcome (first launch) → Mobile + Terms → OTP verification
+                                            ↓
+Restored session → GET progress → Server signup state
+                                  Pending → Resume questionnaire → Save → Home
+                                  Complete ─────────────────────────────→ Home
+Home → Location feature → Permission → Job area if needed to apply
 ```
 
 ### Route Protection
@@ -99,13 +70,13 @@ nannyApp/
 | Navigator        | Condition                          | Screens             |
 | ---------------- | ---------------------------------- | ------------------- |
 | OnboardingStack  | `!hasSeenOnboarding`               | WelcomeScreen       |
-| AuthStack        | `hasSeenOnboarding && !isLoggedIn` | SignIn, SignUp, Terms, OTPVerification |
-| AppStack         | `isLoggedIn`                       | Home (+ future)     |
+| AuthStack        | `hasSeenOnboarding && !isLoggedIn` | SignIn, Terms, OTPVerification |
+| AppStack         | `isLoggedIn`                       | SignUp if pending, otherwise MainTabs and details |
 
-- **Skip** on onboarding → completes onboarding → lands on **SignIn**
-- **Get Started** (last slide) → same as Skip
-- SignIn opens SignUp. The registration preview does not submit data or sign anyone in.
-- Both forms open the same Terms page without changing consent. Paste a six-digit OTP into any verification box.
+- Login and signup share the same mobile, Terms and OTP screens.
+- Login and Profile show the app Terms of Use. The separate Service Provider Agreement is under Profile → My Settings. About and Privacy Policy are available from Profile.
+- **Deploy the [vendor onboarding contract](docs/VENDOR_ONBOARDING_API.md) first.** Successful OTP verification registers unknown numbers immediately and returns `data.isNewUser` and `data.onboardingProgress`. Failed or incomplete responses never start signup.
+- Next saves each completed step to `PUT /api/v1/vendor/onboarding/progress`. Reopening reads the same path with GET; reinstalling and verifying the same number restores the same server draft. After `PUT /api/v1/vendor/onboarding` confirms completion, the app saves the selected job location before opening Home.
 - **Sign Out** → returns to SignIn
 
 ### Vendor profile photo
@@ -114,6 +85,16 @@ nannyApp/
 image URL, a storage path, or `null` when there is no photo. Home, Profile and
 the ID card share the same image. Website `img/media/` paths are public; private
 blob paths use the VMS signed URL service. Signed URLs stay in memory only.
+
+### Refer and earn
+
+All calls use the signed-in vendor's Bearer token under `/api/v1/vendor/referrals`.
+Home requests `GET /history?page=1&limit=1` and shows `meta.total`. The referral
+screen loads `GET /program` and history in pages of 10. With the friend's permission,
+`POST /` sends only `name` and a 10-digit mobile, stripping an optional `91` or `+91`.
+Success requires HTTP 201 and a referral entry. `referredAt` is the referral date.
+CRM statuses do not confirm payment. The bonus is up to ₹1,000, subject to job type,
+at least one month of successful work and manual review.
 
 ---
 
@@ -144,11 +125,14 @@ The app opens only after login: enter your mobile number, then the SMS OTP
 the send request finishes. Verification and the resend countdown start only
 after confirmation. Failed sends require a manual retry. Type or paste the
 six-digit OTP. The app does not read messages or request SMS access. The API host is
-`config.API_HOST` in `src/constants/config.ts`, currently a plain `http` address
-on the local network, so the phone must be able to reach that machine. Release
-builds block `http`, so switch to `https` before releasing. After the first login, the app
-asks for location permission and a job location before showing Home. On Android,
-**While using the app** is enough to continue, including approximate location.
+`config1.API_HOST` in `src/constants/config.ts`. Use HTTPS for release builds.
+Login and Home require no location permission. Final signup requires a location:
+search Google Places without permission or explicitly use current GPS with foreground access.
+The app saves that location separately as a `HOME` job area without activating tracking.
+If this fails, retry the job location only, not signup. Opening Job Location,
+Create Shift, a job application or Location Debug activates location for this
+signed-in vendor. Applications require an active saved area before the form opens.
+On Android, **While using the app** is enough to apply, including approximate location.
 With approximate access, search for the job area instead of saving a GPS fix.
 The last card in the **Action for you** carousel asks for location for nearby jobs.
 Tapping the reminder explains optional background access before the permission prompt or Settings.
@@ -156,7 +140,7 @@ In Android release builds, this reminder and continuous tracking require
 `data.vendor.stage` from `GET /api/v1/vendor/home` to be exactly `Onboard`,
 `Not Available`, `Available` or `Engaged`. `category` does not determine eligibility.
 Debug builds do not filter by stage. See [location tracking](docs/LOCATION_FETCH.md).
-Reopening the app checks permission without opening Settings. Home shows
+After activation, reopening the same session checks permission without opening Settings. Home shows
 `Location not set` when there is no job address. Tap **Job Location**, the
 pencil, or the address below the greeting to open the location editor.
 
@@ -231,8 +215,8 @@ key, not a production signing key.
 - Scalable folder structure under `src/`
 - Theme system (light/dark) with `ThemeContext`
 - Auth state management with `AuthContext` + AsyncStorage
-- Onboarding flow (3-slide welcome, skip support)
-- Auth screens: SignIn (initial route), SignUp, Terms, OTPVerification
+- First-launch welcome and authenticated new-user questionnaire
+- Auth screens: SignIn (initial route), Terms, OTPVerification
 - Protected Home screen
 - `ScreenWrapper` component for consistent safe area + status bar
 - Navigation: OnboardingStack → AuthStack → AppStack

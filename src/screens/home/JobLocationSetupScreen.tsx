@@ -1,9 +1,7 @@
 /**
  * JobLocationSetupScreen
  *
- * Full screen shown after login when the vendor has 0 job locations.
- * Tapping the search bar navigates to EditLocationScreen (same as home).
- * GPS option also available. User cannot access home until a location is saved.
+ * Ask for a job area before opening an application without a saved location.
  */
 
 import React, {useEffect, useRef, useState} from 'react';
@@ -11,26 +9,23 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
-  StatusBar,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
-import {getCurrentJobLocation, getCurrentPosition} from '../../services/location/currentPosition';
+import {getCurrentJobLocation} from '../../services/location/currentPosition';
 import {isApproximateOnly} from '../../services/location/permissions';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import Svg, {Circle, Path} from 'react-native-svg';
-import {useNavigation} from '@react-navigation/native';
-import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {useTheme} from '../../context/ThemeContext';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth, useTheme} from '../../context';
 import {FontSizes, BorderRadius, Spacing} from '../../constants';
 import {LoginScreenMomWithBaby} from '../../assets/images/LoginScreenMomWithBaby';
 import {BottomRightDecoration} from '../../components/BottomRightDecoration';
 import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
-import type {AppStackParamList} from '../../navigation/types';
+import {ScreenHeader} from '../../components/ScreenHeader';
+import {ScreenWrapper} from '../../components/ScreenWrapper';
 
 const {width: SW} = Dimensions.get('window');
 
@@ -47,44 +42,43 @@ function PinIcon({size = 22, color = '#1B7FF6'}: {size?: number; color?: string}
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
-export function JobLocationSetupScreen() {
+export function JobLocationSetupScreen({onBack, onSearch}: {onBack: () => void; onSearch: () => void}) {
   const {colors, isDark} = useTheme();
   const {saveJobLocation, locationAccess} = useAuth();
   const searchOnly = isApproximateOnly(locationAccess);
-  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
 
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<'idle' | 'locating' | 'saving'>('idle');
   const pending = useRef(false);
+  const mounted = useRef(false);
 
   useEffect(() => {
-    if (searchOnly) return;
-    getCurrentPosition().catch(() => console.warn('[JobLocation] Initial fix unavailable'));
-  }, [searchOnly]);
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   async function handleCurrentLocation() {
     if (pending.current) return;
     pending.current = true;
-    setGpsLoading(true);
+    setStatus('locating');
     try {
       const {label, lat, lng} = await getCurrentJobLocation();
-      if (!navigation.isFocused()) return;
-      setSaving(true);
-      setGpsLoading(false);
+      if (!mounted.current) return;
+      setStatus('saving');
       await saveJobLocation(label, lat, lng);
-    } catch (error) {
-      console.warn('[JobLocation] Setup failed', error instanceof Error ? error.message : 'GPS unavailable');
+    } catch {
+      if (!mounted.current) return;
+      console.warn('[JobLocation] Setup failed');
       Alert.alert('लोकेशन सेव नहीं हुई', 'कृपया फिर से कोशिश करें या अपना एरिया खोजें।');
     } finally {
       pending.current = false;
-      setGpsLoading(false);
-      setSaving(false);
+      if (mounted.current) setStatus('idle');
     }
   }
 
   return (
-    <SafeAreaView style={[st.safe, {backgroundColor: colors.background}]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+    <ScreenWrapper>
+      <ScreenHeader title="जॉब लोकेशन" onBack={onBack} />
+      <ScrollView>
 
       {/* ── Hero ── */}
       <View style={st.heroSection}>
@@ -108,8 +102,8 @@ export function JobLocationSetupScreen() {
             {backgroundColor: colors.inputBackground, borderColor: colors.inputBorder},
           ]}
           activeOpacity={0.7}
-          disabled={gpsLoading || saving}
-          onPress={() => navigation.navigate('EditLocation')}>
+          disabled={status !== 'idle'}
+          onPress={onSearch}>
           <Ionicons
             name="search-outline"
             size={18}
@@ -134,13 +128,13 @@ export function JobLocationSetupScreen() {
           ]}
           activeOpacity={0.75}
           onPress={handleCurrentLocation}
-          disabled={gpsLoading || saving}>
+          disabled={status !== 'idle'}>
           <View
             style={[
               st.gpsIconCircle,
               {backgroundColor: isDark ? colors.iconCircleBackground : colors.primaryLight},
             ]}>
-            {gpsLoading ? (
+            {status === 'locating' ? (
               <ActivityIndicator size="small" color={colors.primary} />
             ) : (
               <Ionicons name="navigate" size={18} color={colors.primary} />
@@ -148,23 +142,22 @@ export function JobLocationSetupScreen() {
           </View>
           <View style={{flex: 1}}>
             <Text style={[st.gpsLabel, {color: colors.iconBlue}]}>
-              {gpsLoading ? 'ढूंढ रहे हैं...' : saving ? 'सेव हो रहा है...' : 'वर्तमान लोकेशन उपयोग करें'}
+              {status === 'locating' ? 'ढूंढ रहे हैं...' : status === 'saving' ? 'सेव हो रहा है...' : 'वर्तमान लोकेशन उपयोग करें'}
             </Text>
             <Text style={[st.gpsSub, {color: colors.textMuted}]}>GPS से अपना एरिया पहचानें</Text>
           </View>
         </TouchableOpacity>
       </View>}
 
+      </ScrollView>
       <BottomRightDecoration icon={<LoginScreenBottomIcon width={250} height={250} />} />
-    </SafeAreaView>
+    </ScreenWrapper>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const st = StyleSheet.create({
-  safe: {flex: 1},
-
   heroSection: {
     alignItems: 'center',
     justifyContent: 'center',

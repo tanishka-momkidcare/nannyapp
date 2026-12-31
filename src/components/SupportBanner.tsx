@@ -8,9 +8,10 @@ import type {AppStackParamList} from '../navigation/types';
 import HelpWoman from '../assets/helpCardWomen.webp';
 
 /** The one "need help?" banner, the same on every screen that offers support. */
-export function SupportBanner({style, onCall, inline = false}: {
+export function SupportBanner({style, onCall, onChat, inline = false}: {
   style?: StyleProp<ViewStyle>;
   onCall?: () => void;
+  onChat?: () => void;
   inline?: boolean;
 }) {
   const navigation = useNavigation<NavigationProp<AppStackParamList>>();
@@ -39,7 +40,7 @@ export function SupportBanner({style, onCall, inline = false}: {
           <TouchableOpacity
             accessibilityRole="button"
             style={[styles.button, inline && styles.inlineButton, styles.chat]}
-            onPress={() => navigation.navigate('Chat')}>
+            onPress={onChat ?? (() => navigation.navigate('Chat'))}>
             <Svg width={scaleFont(15)} height={scaleFont(15)} viewBox="0 0 16 16" fill="none">
               <Path d="M2 2h10v8H8l-3.5 3V10H2zM14 4v8h-3" stroke={chatInk} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
             </Svg>

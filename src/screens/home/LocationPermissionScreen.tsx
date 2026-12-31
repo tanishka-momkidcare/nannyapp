@@ -1,24 +1,26 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   Alert,
+  AppState,
   Linking,
   PermissionsAndroid,
   Platform,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
 import Svg, {Circle, ClipPath, Defs, Ellipse, G, Path} from 'react-native-svg';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useAuth, useTheme} from '../../context';
 import {BorderRadius, Layout, Spacing, Typography, scaleFont} from '../../constants';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
+import {requestAndroidForegroundLocation} from '../../services/location/permissions';
 import {BottomRightDecoration} from '../../components/BottomRightDecoration';
 import {Button} from '../../components/Button';
+import {ScreenHeader} from '../../components/ScreenHeader';
+import {ScreenWrapper} from '../../components/ScreenWrapper';
 import {Enter} from '../../components/Motion';
 import {LoginScreenBottomIcon} from '../../assets/images/LoginScreenBottomIcon';
 import {LoginScreenMomWithBaby} from '../../assets/images/LoginScreenMomWithBaby';
@@ -64,7 +66,7 @@ function LocationIllustration({width}: {width: number}) {
   );
 }
 
-export function LocationPermissionScreen() {
+export function LocationPermissionScreen({onBack}: {onBack?: () => void}) {
   const {colors, isDark} = useTheme();
   const {refreshLocationAccess} = useAuth();
   const {width, height} = useWindowDimensions();
@@ -72,7 +74,15 @@ export function LocationPermissionScreen() {
   const [loading, setLoading] = useState(false);
   const [requestState, setRequestState] = useState<'initial' | 'retry' | 'blocked'>('initial');
   const needsSettings = requestState === 'blocked';
-  const legacyAndroid = Number(Platform.Version) < 29;
+  const legacyAndroid = Platform.OS === 'android' && Number(Platform.Version) < 29;
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !needsSettings) return;
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') void refreshLocationAccess();
+    });
+    return () => sub.remove();
+  }, [needsSettings, refreshLocationAccess]);
 
   const handlePress = useCallback(async () => {
     setLoading(true);
@@ -81,21 +91,12 @@ export function LocationPermissionScreen() {
         await Linking.openSettings();
         return;
       }
-      // Android 12+ ignores a fine-only request without coarse location.
-      const fine = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
-      const coarse = PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION;
-      let result;
-      if (Number(Platform.Version) >= 31) {
-        const grants = await PermissionsAndroid.requestMultiple([fine, coarse]);
-        result = grants[fine] === PermissionsAndroid.RESULTS.GRANTED ? grants[fine] : grants[coarse];
-      } else {
-        result = await PermissionsAndroid.request(fine, {
-          title: 'लोकेशन की अनुमति (Location access)',
-          message: 'आस-पास काम ढूँढने के लिए लोकेशन की अनुमति दें।\nAllow location access to find work nearby.',
-          buttonPositive: 'अनुमति दें (Allow)',
-          buttonNegative: 'रद्द करें (Cancel)',
-        });
+      if (Platform.OS !== 'android') {
+        await refreshLocationAccess();
+        setRequestState(Platform.OS === 'ios' ? 'blocked' : 'retry');
+        return;
       }
+      const result = await requestAndroidForegroundLocation();
 
       if (result === PermissionsAndroid.RESULTS.GRANTED) {
         await refreshLocationAccess();
@@ -131,8 +132,8 @@ export function LocationPermissionScreen() {
   const logoHeight = scaleFont(43);
 
   return (
-    <SafeAreaView style={[st.safe, {backgroundColor: colors.background}]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+    <ScreenWrapper style={st.safe}>
+      <ScreenHeader title="लोकेशन" onBack={onBack} />
 
       <View pointerEvents="none" style={st.brandMark}>
         <MKCLogoIconBlue width={scaleFont(120)} height={scaleFont(120)} />
@@ -205,12 +206,12 @@ export function LocationPermissionScreen() {
       </View>
 
       <BottomRightDecoration icon={<LoginScreenBottomIcon width={280} height={280} />} />
-    </SafeAreaView>
+    </ScreenWrapper>
   );
 }
 
 const st = StyleSheet.create({
-  safe: {flex: 1, overflow: 'hidden'},
+  safe: {overflow: 'hidden'},
   flex: {flex: 1},
   brandMark: {position: 'absolute', left: -scaleFont(44), top: Spacing.lg},
   body: {flexGrow: 1, padding: Spacing.lg, gap: Spacing.lg},

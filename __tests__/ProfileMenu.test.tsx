@@ -215,9 +215,10 @@ test('signed-in details and the existing shortcuts stay accessible under My Sett
   press('My Settings');
   expect(labels()).toContain('Sector 12');
   press('Job Location');
+  press('सेवा प्रदाता अनुबंध');
   press('नई शिफ्ट बनाएं (Create Shift)');
   press('Location Debug');
-  expect(mockNavigation.navigate.mock.calls).toEqual([['EditLocation'], ['CreateShift'], ['LocationDebug']]);
+  expect(mockNavigation.navigate.mock.calls).toEqual([['EditLocation'], ['Agreement'], ['CreateShift'], ['LocationDebug']]);
   press('My Settings');
   expect(labels()).not.toContain('Location Debug');
 });

@@ -13,7 +13,7 @@ const native: NativeLocationModule | undefined = NativeModules.NannyLocationModu
 let pending: Promise<Position> | undefined;
 let pendingPrecise: Promise<Position> | undefined;
 
-// The first tracking snapshot and job setup can request the same fix at login.
+// Job setup and the first tracking snapshot can request the same fix.
 export function getCurrentPosition(precise = false): Promise<Position> {
   if (precise) {
     if (!pendingPrecise) {

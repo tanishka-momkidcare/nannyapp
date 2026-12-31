@@ -14,6 +14,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Alert,
   Keyboard,
+  Linking,
   Platform,
   StatusBar,
   StyleSheet,
@@ -90,6 +91,7 @@ export function CreateShiftScreen() {
 
   // Get current location on mount
   useEffect(() => {
+    if (isApproximateOnly(locationAccess)) return;
     getCurrentPosition().then(({coords}) => {
       const region = {
         latitude: coords.latitude,
@@ -99,7 +101,7 @@ export function CreateShiftScreen() {
       };
       setInitialRegion(region);
     }).catch(() => console.warn('[Shift] Initial map position unavailable'));
-  }, []);
+  }, [locationAccess]);
 
   const goToCurrentLocation = useCallback(async () => {
     try {
@@ -109,8 +111,8 @@ export function CreateShiftScreen() {
       }, 500);
       const address = await reverseGeocode(latitude, longitude);
       setSelectedLocation({latitude, longitude, address});
-    } catch (error) {
-      Alert.alert('Location Error', error instanceof Error ? error.message : 'Location unavailable');
+    } catch {
+      Alert.alert('लोकेशन नहीं मिली', 'GPS चेक करके फिर कोशिश करें।');
     }
   }, []);
 
@@ -128,11 +130,11 @@ export function CreateShiftScreen() {
 
   async function handleCreateShift() {
     if (!vendorId) {
-      Alert.alert('Error', 'Please log in first');
+      Alert.alert('लॉगिन करें', 'पहले अपना मोबाइल नंबर वेरिफाई करें।');
       return;
     }
     if (!selectedLocation) {
-      Alert.alert('Error', 'Please select a client location on the map');
+      Alert.alert('लोकेशन चुनें', 'मैप पर क्लाइंट की लोकेशन चुनें।');
       return;
     }
     if (!trackingEligible) {
@@ -140,9 +142,18 @@ export function CreateShiftScreen() {
       return;
     }
     if (locationAccess !== 'always') {
-      Alert.alert('शिफ्ट के लिए लोकेशन चालू करें', isApproximateOnly(locationAccess)
-        ? 'फ़ोन की सेटिंग्स में Momkidcare खोलें। अनुमतियाँ → लोकेशन में “हमेशा अनुमति दें” चुनें और “Use precise location” का बटन चालू करें।'
-        : 'होम पर लोकेशन के नीचे “हमेशा अनुमति दें” वाला संदेश दबाएँ और दिए गए कदम पूरे करें।');
+      if (Platform.OS !== 'android') {
+        Alert.alert('शिफ्ट शुरू नहीं हो सकती', 'इस डिवाइस पर बैकग्राउंड लोकेशन उपलब्ध नहीं है।');
+        return;
+      }
+      Alert.alert('लोकेशन की अनुमति दें',
+        'सेटिंग्स में अनुमतियाँ → लोकेशन खोलें। “हमेशा अनुमति दें” चुनें और “Use precise location” चालू करें।',
+        [
+          {text: 'अभी नहीं', style: 'cancel'},
+          {text: 'सेटिंग्स खोलें', onPress: () => Linking.openSettings().catch(() => {
+            Alert.alert('सेटिंग्स नहीं खुलीं', 'फ़ोन की सेटिंग्स में Momkidcare खोलें।');
+          })},
+        ]);
       return;
     }
 
@@ -187,12 +198,12 @@ export function CreateShiftScreen() {
       });
 
       Alert.alert(
-        'Shift Created! ✓',
-        `Location: ${selectedLocation.address}\nDuration: ${durationHours} hours\nGeofence: ${geofenceRadius}m\n\nTracking started automatically.`,
+        'शिफ्ट बन गई',
+        `लोकेशन: ${selectedLocation.address}\nसमय: ${durationHours} घंटे`,
         [{text: 'OK', onPress: () => navigation.goBack()}],
       );
-    } catch (err: any) {
-      Alert.alert('Error', err.message);
+    } catch {
+      Alert.alert('शिफ्ट कन्फर्म नहीं हुई', 'दोबारा कोशिश करने से पहले शिफ्ट का स्टेटस चेक करें।');
     } finally {
       setSubmitting(false);
     }
@@ -223,7 +234,7 @@ export function CreateShiftScreen() {
           provider={PROVIDER_GOOGLE}
           initialRegion={initialRegion}
           onPress={onMapPress}
-          showsUserLocation
+          showsUserLocation={!isApproximateOnly(locationAccess)}
           showsMyLocationButton={false}
           customMapStyle={mapStyle}>
           {selectedLocation && (
@@ -249,7 +260,7 @@ export function CreateShiftScreen() {
         {/* Search Bar Overlay */}
         <View style={st.searchOverlay}>
           <GooglePlacesAutocomplete
-            placeholder="Search location..."
+            placeholder="लोकेशन खोजें..."
             onPress={(data, details) => {
               if (details?.geometry?.location) {
                 const {lat, lng} = details.geometry.location;
@@ -313,13 +324,12 @@ export function CreateShiftScreen() {
           />
         </View>
 
-        {/* Current Location Button */}
-        <TouchableOpacity
+        {!isApproximateOnly(locationAccess) && <TouchableOpacity
           style={[st.locateBtn, {backgroundColor: colors.card}]}
           onPress={goToCurrentLocation}
           activeOpacity={0.8}>
           <LocateIcon color={colors.iconBlue} />
-        </TouchableOpacity>
+        </TouchableOpacity>}
 
         {/* Selected Location Info */}
         {selectedLocation && (

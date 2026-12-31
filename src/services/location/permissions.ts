@@ -1,80 +1,13 @@
-/**
- * Location Permission Helper
- *
- * Centralized permission checks for the tracking system.
- * Handles the differences between Android API levels and iOS.
- *
- * PERMISSION FLOW:
- *  1. Login accepts either foreground grant. Home offers optional background access.
- *  2. When shift starts → checks if ACTIVITY_RECOGNITION is granted (Android 10+)
- *  3. If any permission missing → returns specific status so UI can prompt
- *
- * PHONE COMPATIBILITY:
- *  - All Android 5.0+ (API 21+) phones have fine/coarse location
- *  - Background location requires Android 10+ (API 29+) for separate permission
- *  - Activity recognition requires Android 10+ (API 29+) as runtime permission
- *  - Foreground service permission auto-granted on Android <12, runtime on 12+
- *  - iOS: location always available, motion requires iPhone 5s+ (2013+)
- *  - Geofencing: all Android phones with Google Play Services, all iPhones
- */
-
 import { Platform, PermissionsAndroid } from 'react-native';
-
-export type PermissionStatus =
-  | 'GRANTED'
-  | 'DENIED'
-  | 'NEVER_ASK_AGAIN'
-  | 'NOT_REQUESTED';
-
-export interface LocationPermissions {
-  fineLocation: PermissionStatus;
-  backgroundLocation: PermissionStatus;
-  activityRecognition: PermissionStatus;
-}
+import Geolocation from '@react-native-community/geolocation';
 
 async function checkBackgroundAccess(): Promise<boolean> {
   return Number(Platform.Version) < 29 ||
     PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION);
 }
 
-/** Check all location-related permissions without requesting them. */
-export async function checkAllPermissions(): Promise<LocationPermissions> {
-  if (Platform.OS === 'ios') {
-    // iOS permissions are handled by CLLocationManager authorization status.
-    // If the app can run, it means "when in use" was granted at minimum.
-    // The native module checks at call time and throws if not granted.
-    return {
-      fineLocation: 'GRANTED',
-      backgroundLocation: 'GRANTED', // Handled by Info.plist background modes
-      activityRecognition: 'GRANTED', // CMMotionActivityManager checks at usage
-    };
-  }
-
-  // Android
-  const fine = await PermissionsAndroid.check(
-    PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-  );
-
-  const apiLevel = Number(Platform.Version);
-
-  const bg = fine && await checkBackgroundAccess();
-
-  let activity = true; // Before API 29, no runtime permission needed
-  if (apiLevel >= 29) {
-    activity = await PermissionsAndroid.check(
-      PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION,
-    );
-  }
-
-  return {
-    fineLocation: fine ? 'GRANTED' : 'NOT_REQUESTED',
-    backgroundLocation: bg ? 'GRANTED' : 'NOT_REQUESTED',
-    activityRecognition: activity ? 'GRANTED' : 'NOT_REQUESTED',
-  };
-}
-
 /** Request activity recognition permission (needed when starting a shift). */
-export async function requestActivityRecognitionPermission(): Promise<PermissionStatus> {
+export async function requestActivityRecognitionPermission() {
   if (Platform.OS === 'ios') return 'GRANTED'; // Handled by CMMotionActivityManager
 
   const apiLevel = Number(Platform.Version);
@@ -102,8 +35,43 @@ export function isApproximateOnly(access: LocationAccess | null) {
   return access === 'approximate' || access === 'approximateAlways';
 }
 
+export async function requestAndroidForegroundLocation(requirePrecise = false) {
+  const fine = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
+  const coarse = PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION;
+  // Android 12+ ignores a fine-only request without coarse location.
+  if (Number(Platform.Version) >= 31) {
+    const grants = await PermissionsAndroid.requestMultiple([fine, coarse]);
+    return requirePrecise || grants[fine] === PermissionsAndroid.RESULTS.GRANTED ? grants[fine] : grants[coarse];
+  }
+  return PermissionsAndroid.request(fine, {
+    title: 'लोकेशन की अनुमति (Location access)',
+    message: requirePrecise
+      ? 'प्रोफाइल में अपनी वर्तमान लोकेशन जोड़ने के लिए अनुमति दें।'
+      : 'आस-पास काम ढूँढने के लिए लोकेशन की अनुमति दें।\nAllow location access to find work nearby.',
+    buttonPositive: 'अनुमति दें (Allow)',
+    buttonNegative: 'रद्द करें (Cancel)',
+  });
+}
+
+export function configureForegroundLocation() {
+  if (Platform.OS === 'ios') {
+    Geolocation.setRNConfiguration({authorizationLevel: 'whenInUse', skipPermissionRequests: false});
+  }
+}
+
 export async function checkLocationAccess(): Promise<LocationAccess> {
-  if (Platform.OS !== 'android') return 'always';
+  if (Platform.OS !== 'android') {
+    // These platforms request permission with the first fix, only inside a location feature.
+    configureForegroundLocation();
+    return new Promise(resolve => Geolocation.getCurrentPosition(
+      () => resolve('foreground'),
+      error => {
+        console.warn('[Location] Could not confirm foreground access', error.code);
+        resolve('none');
+      },
+      {maximumAge: 30_000, timeout: 6_000},
+    ));
+  }
   const fine = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
   if (!fine && !await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION)) {
     return 'none';
@@ -121,12 +89,15 @@ export async function checkShiftReadiness(): Promise<{
   ready: boolean;
   missing: string[];
 }> {
-  const perms = await checkAllPermissions();
+  if (Platform.OS === 'ios') return {ready: true, missing: []};
+  const [fine, activity] = await Promise.all([
+    PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION),
+    Number(Platform.Version) < 29 || PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACTIVITY_RECOGNITION),
+  ]);
   const missing: string[] = [];
-
-  if (perms.fineLocation !== 'GRANTED') missing.push('fineLocation');
-  if (perms.backgroundLocation !== 'GRANTED') missing.push('backgroundLocation');
-  if (perms.activityRecognition !== 'GRANTED') missing.push('activityRecognition');
+  if (!fine) missing.push('fineLocation');
+  if (!fine || !await checkBackgroundAccess()) missing.push('backgroundLocation');
+  if (!activity) missing.push('activityRecognition');
 
   return { ready: missing.length === 0, missing };
 }

@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -18,7 +18,7 @@ import {
   type ReferralPage,
   type ReferralProgram,
 } from '../../services/referralApi';
-import {ReferSheet, ReferSuccessSheet, TermsSheet} from './ReferSheets';
+import {ReferSheet, TermsSheet} from './ReferSheets';
 import GiftPop from '../../assets/giftPop.svg';
 import HolderIcon from '../../assets/icons/profileTab.svg';
 
@@ -26,7 +26,6 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 function referredDate(iso: string) {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
   return `${String(date.getDate()).padStart(2, '0')} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
@@ -34,14 +33,14 @@ function ReferralCard({referral}: {referral: Referral}) {
   const {colors, isDark} = useTheme();
   const muted = isDark ? colors.textSecondary : colors.textMuted;
   // None of these means a bonus was paid.
-  const statuses: Record<string, {icon: GlyphName; color: string; text: string}> = {
+  const statuses: Record<Referral['status'], {icon: GlyphName; color: string; text: string}> = {
     new: {icon: 'check', color: colors.success, text: 'आपने सफलतापूर्वक इन्हें रेफर किया'},
     inProgress: {icon: 'clock', color: colors.primary, text: 'प्रक्रिया जारी है'},
     qualified: {icon: 'check', color: colors.success, text: 'योग्य पाई गईं'},
     needTraining: {icon: 'clock', color: colors.primary, text: 'ट्रेनिंग की ज़रूरत है'},
     rejected: {icon: 'warning', color: colors.danger, text: 'चयन नहीं हुआ'},
   };
-  const status = statuses[referral.status] ?? {icon: 'warning' as const, color: muted, text: referral.status};
+  const status = statuses[referral.status];
 
   return (
     <View style={[styles.card, styles.referral, {backgroundColor: isDark ? colors.surface : '#FFFFFF'}]}>
@@ -81,28 +80,38 @@ export function ReferEarnScreen() {
   const reduceMotion = useReducedMotion();
   const [program, setProgram] = useState<ReferralProgram | null>(null);
   const [programError, setProgramError] = useState('');
-  const [history, setHistory] = useState<(ReferralPage & {page: number}) | null>(null);
+  const [history, setHistory] = useState<ReferralPage | null>(null);
+  const historyRequest = useRef(0);
   const [historyError, setHistoryError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<'terms' | 'refer' | 'success' | null>(null);
+  const [sheet, setSheet] = useState<'terms' | 'refer' | null>(null);
 
   const loadProgram = useCallback(async () => {
     setProgramError('');
     try {
       setProgram(await fetchReferralProgram());
     } catch (error) {
-      setProgramError((error as Error).message);
+      setProgramError(error instanceof Error ? error.message : 'रेफरल की जानकारी लोड नहीं हुई।');
     }
   }, []);
 
-  const loadHistory = useCallback(async () => {
+  const loadHistory = useCallback(async (previous?: ReferralPage) => {
+    const request = ++historyRequest.current;
+    setLoadingMore(!!previous);
     setHistoryError('');
+    if (!previous) setHistory(null);
     try {
-      setHistory({...(await fetchReferralHistory(1)), page: 1});
+      const next = await fetchReferralHistory(previous ? previous.page + 1 : 1);
+      if (request !== historyRequest.current) return;
+      setHistory(previous ? {...next, items: [...previous.items, ...next.items]} : next);
     } catch (error) {
-      setHistoryError((error as Error).message);
+      if (request === historyRequest.current) {
+        setHistoryError(error instanceof Error ? error.message : 'रेफरल लोड नहीं हुए।');
+      }
+    } finally {
+      if (request === historyRequest.current) setLoadingMore(false);
     }
   }, []);
 
@@ -110,20 +119,6 @@ export function ReferEarnScreen() {
     loadProgram();
     loadHistory();
   }, [loadProgram, loadHistory]);
-
-  async function loadMore() {
-    if (!history || loadingMore) return;
-    setLoadingMore(true);
-    setHistoryError('');
-    try {
-      const next = await fetchReferralHistory(history.page + 1);
-      setHistory({...next, page: history.page + 1, items: [...history.items, ...next.items]});
-    } catch (error) {
-      setHistoryError((error as Error).message);
-    } finally {
-      setLoadingMore(false);
-    }
-  }
 
   const amount = program && (program.currency === 'INR' ? `₹${program.maxBonus}` : `${program.currency} ${program.maxBonus}`);
   const card = {backgroundColor: isDark ? colors.surface : '#FFFFFF'};
@@ -146,7 +141,7 @@ export function ReferEarnScreen() {
                 {`हर रेफरल (प्रति व्यक्ति) पर\n${amount} तक बोनस!*`}
               </Text>
               <Text style={[styles.heroText, {color: muted}]}>
-                {`अपनी सहेलियों को Momkidcare से जोड़ें। उनके कम से कम ${program.minimumWorkMonths} महीने सफलतापूर्वक काम करने और जांच के बाद बोनस मिलता है।`}
+                {`अपनी सहेलियों को Momkidcare से जोड़ें। कम से कम ${program.minimumWorkMonths} महीने सफलतापूर्वक काम करने के बाद, काम के प्रकार और टीम की जाँच के आधार पर बोनस मिल सकता है।`}
               </Text>
               <TouchableOpacity accessibilityRole="button" style={styles.link} onPress={() => setSheet('terms')}>
                 <Text style={[styles.terms, {color: colors.textBlue}]}>* नियम और शर्तें लागू (T&C Apply)</Text>
@@ -194,7 +189,7 @@ export function ReferEarnScreen() {
             </Text>
           )}
         </View>
-        {!!historyError && <Failed message={historyError} onRetry={loadHistory} />}
+        {!!historyError && <Failed message={historyError} onRetry={() => loadHistory(history ?? undefined)} />}
         {!history ? (
           !historyError && <ActivityIndicator style={styles.loader} color={colors.primary} />
         ) : history.items.length === 0 ? (
@@ -212,8 +207,8 @@ export function ReferEarnScreen() {
               ))}
             </View>
             <View style={styles.more}>
-              {expanded && history.hasMore && (
-                <TouchableOpacity accessibilityRole="button" disabled={loadingMore} style={styles.link} onPress={loadMore}>
+              {expanded && history.hasMore && !historyError && (
+                <TouchableOpacity accessibilityRole="button" disabled={loadingMore} style={styles.link} onPress={() => loadHistory(history)}>
                   <Text style={[styles.linkText, {color: colors.primary}]}>{loadingMore ? 'लोड हो रहा है…' : 'और देखें'}</Text>
                 </TouchableOpacity>
               )}
@@ -232,22 +227,14 @@ export function ReferEarnScreen() {
       </ScrollView>
 
       <TermsSheet visible={sheet === 'terms'} onClose={() => setSheet(null)} terms={program?.terms ?? []} />
-      <ReferSheet
-        visible={sheet === 'refer'}
+      {sheet === 'refer' && <ReferSheet
         onClose={() => setSheet(null)}
-        onSent={() => {
-          setSheet('success');
-          loadHistory();
-        }}
-      />
-      <ReferSuccessSheet
-        visible={sheet === 'success'}
-        onClose={() => setSheet(null)}
+        onSent={() => loadHistory()}
         onDashboard={() => {
           setSheet(null);
           navigation.popTo('MainTabs', {screen: 'Home'});
         }}
-      />
+      />}
     </ScreenWrapper>
   );
 }

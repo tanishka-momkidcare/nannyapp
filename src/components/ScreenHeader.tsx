@@ -6,7 +6,9 @@ import {useTheme} from '../context';
 import {Typography, scaleFont} from '../constants';
 
 /** Shared detail-screen header. Bottom tabs have no navigation header. */
-export function ScreenHeader({title, right, back = true}: {title: string; right?: React.ReactNode; back?: boolean}) {
+export function ScreenHeader({title, right, back = true, onBack}: {
+  title: string; right?: React.ReactNode; back?: boolean; onBack?: () => void;
+}) {
   const navigation = useNavigation();
   const {colors, isDark} = useTheme();
 
@@ -21,7 +23,7 @@ export function ScreenHeader({title, right, back = true}: {title: string; right?
           accessibilityLabel="वापस"
           activeOpacity={0.5}
           style={[styles.side, styles.left]}
-          onPress={() => navigation.goBack()}>
+          onPress={onBack ?? (() => navigation.goBack())}>
           <Svg width={14} height={16} viewBox="0 0 14 16" fill="none">
             <Path
               d="M9.5 3l-5 5 5 5"

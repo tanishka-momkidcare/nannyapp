@@ -1,161 +1,235 @@
-import React from 'react';
-import {Image, Linking, StyleSheet, Text, View} from 'react-native';
-import {useNavigation} from '@react-navigation/native';
-import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {useTheme} from '../../context';
-import {BorderRadius, FontSizes, Spacing, Typography, scaleFont} from '../../constants';
+import React, {useState} from 'react';
+import {Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import {WebView} from 'react-native-webview';
+import hero from '../../assets/aboutHero.webp';
+import rajni from '../../assets/about/rajni.jpg';
+import meena from '../../assets/about/meena.jpg';
+import geeta from '../../assets/about/geeta.jpg';
+import aarti from '../../assets/about/aarti.jpg';
+import startup from '../../assets/about/startup-india.png';
+import dwssc from '../../assets/about/dwssc.png';
+import Wallet from '../../assets/icons/wallet.svg';
+import Bank from '../../assets/icons/bank.svg';
+import HealthCard from '../../assets/icons/health-card.svg';
+import Gift from '../../assets/icons/giftBlue.svg';
 import {MKCLogo} from '../../assets/images/MKCLogo';
-import type {AppStackParamList} from '../../navigation/types';
-import {
-  AGGREGATOR_NOTE,
-  BADGES,
-  CONDUCT,
-  HOW,
-  INTRO,
-  MISSION,
-  OFFICE,
-  SERVICES,
-  STATS,
-  VISION,
-} from '../../content/about';
-import aboutHero from '../../assets/aboutHero.webp';
-import japaIcon from '../../assets/JapaIcon.webp';
-import nannyIcon from '../../assets/nannyIcon.webp';
-import babySitterIcon from '../../assets/babySitterIcon.webp';
-import babyMaidIcon from '../../assets/babyMaidIcon.webp';
-import {Bullet, Card, InfoScreen, LinkRow, SectionTitle, useMuted} from './blocks';
+import {Glyph} from '../../components/Glyph';
+import {BorderRadius, FontSizes, Layout, Spacing, Typography, scaleFont, scaleLineHeight} from '../../constants';
+import {CHANNEL, SOCIAL} from '../../content/about';
+import page from '../../content/aboutPage.json';
+import {useTheme} from '../../context';
+import {InfoScreen, useMuted} from './blocks';
+import {Banner, Heading, Help, openLink, s, Tiles, usePanelColors} from './InfoPanels';
 
-const SERVICE_ICONS = {japa: japaIcon, nanny: nannyIcon, babysitter: babySitterIcon, babymaid: babyMaidIcon};
+const icons = [Wallet, Bank, HealthCard, Gift];
+const perks = page.perks.map((item, index) => ({...item, Icon: icons[index]}));
+const portraits = [rajni, meena, geeta, aarti];
+const affiliations = [startup, dwssc];
+const storyWidth = scaleFont(272);
+const videoWidth = scaleFont(196);
+const gap = Layout.itemGap;
+type Video = typeof page.videos[number];
+
+function Stories() {
+  const [active, setActive] = useState(0);
+  const {colors, isDark} = useTheme();
+  const {tint, ink, line} = usePanelColors();
+  const muted = useMuted();
+  return (
+    <>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast"
+        snapToInterval={storyWidth + gap} style={styles.rail} contentContainerStyle={styles.items}
+        scrollEventThrottle={32} onScroll={({nativeEvent: {contentOffset, contentSize, layoutMeasurement}}) => {
+          const last = contentOffset.x + layoutMeasurement.width >= contentSize.width - 1;
+          setActive(last ? page.stories.length - 1 : Math.max(0, Math.round(contentOffset.x / (storyWidth + gap))));
+        }}>
+        {page.stories.map(({name, img, text}, index) => {
+          const [start, emphasis, end] = text.split(/\[\[|\]\]/);
+          return (
+            <View key={img} style={[styles.story, {backgroundColor: tint}]}>
+              <View style={styles.person}>
+                <View>
+                  <Image source={portraits[index]} accessible={false} style={styles.face} />
+                  <Text style={[styles.quote, {backgroundColor: colors.primary}]}>“</Text>
+                </View>
+                <View style={s.flex}>
+                  <Text style={[s.headline, {color: colors.text}]}>{name}</Text>
+                  <Text style={[s.small, {color: muted}]}>नैनी / जापा</Text>
+                </View>
+              </View>
+              <Text style={[styles.body, {color: ink}]}>
+                {start}<Text style={[Typography.notoHeading5, {color: isDark ? colors.textBlue : colors.primaryDark}]}>{emphasis}</Text>{end}
+              </Text>
+            </View>
+          );
+        })}
+      </ScrollView>
+      <View style={styles.dots}>
+        {page.stories.map(({img}, index) => (
+          <View key={img} style={[styles.dot, {width: index === active ? 16 : 6, backgroundColor: index === active ? colors.primary : line}]} />
+        ))}
+      </View>
+    </>
+  );
+}
+
+function YouTubeLink({video}: {video?: Video}) {
+  const {colors} = useTheme();
+  return (
+    <TouchableOpacity accessibilityRole="link" style={styles.channel}
+      onPress={() => openLink(video ? `https://www.youtube.com/watch?v=${video.id}` : CHANNEL)}>
+      <Ionicons name="logo-youtube" size={scaleFont(20)} color="#E62117" />
+      <Text style={[styles.link, s.flex, {color: colors.textBlue}]}>
+        {video ? 'यह वीडियो YouTube पर खोलें' : 'YouTube पर और वीडियो'}
+      </Text>
+      <Glyph name="next" size={14} color={colors.iconBlue} />
+    </TouchableOpacity>
+  );
+}
+
+function VideoSheet({video, close}: {video: Video; close: () => void}) {
+  const {colors} = useTheme();
+  const {bottom, top} = useSafeAreaInsets();
+  const [failed, setFailed] = useState(false);
+  const uri = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&playsinline=1&modestbranding=1`;
+  return (
+    <Modal transparent visible statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={close}>
+      <View style={[styles.overlay, {paddingTop: top}]}>
+        <Pressable accessibilityLabel="बंद करें" onPress={close} style={StyleSheet.absoluteFill} />
+        <ScrollView style={[styles.sheet, {backgroundColor: colors.background}]}
+          contentContainerStyle={{padding: Spacing.lg, paddingBottom: bottom + Spacing.md}}>
+          <View style={[styles.handle, {backgroundColor: colors.border}]} />
+          <View style={styles.person}>
+            <Text style={[s.flex, styles.link, {color: colors.textBlue}]}>Momkidcare Academy</Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="बंद करें" onPress={close} style={styles.close}>
+              <Glyph name="close" size={20} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+          <Text style={[Typography.notoHeading4, {color: colors.text}]}>{video.title}</Text>
+          <View style={styles.player}>
+            {failed ? <Text accessibilityRole="alert" style={styles.failure}>यह वीडियो यहाँ नहीं चल पा रहा। YouTube पर देखें</Text>
+              : Platform.OS === 'web' ? React.createElement('iframe', {
+                src: uri, title: video.title, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+                style: {height: '100%', width: '100%', border: 0},
+              }) : (
+                <WebView source={{uri, headers: {Referer: 'https://com.nannyapp/'}}}
+                  allowsFullscreenVideo allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false}
+                  onError={() => setFailed(true)} onHttpError={() => setFailed(true)} />
+              )}
+          </View>
+          <YouTubeLink video={video} />
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+function Videos() {
+  const {colors} = useTheme();
+  const [playing, setPlaying] = useState<Video | null>(null);
+  return (
+    <>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={videoWidth + gap}
+        decelerationRate="fast" style={styles.rail} contentContainerStyle={styles.items}>
+        {page.videos.map(video => (
+          <TouchableOpacity key={video.id} accessibilityRole="button" accessibilityLabel={video.title}
+            onPress={() => setPlaying(video)} style={styles.video}>
+            <View style={[styles.thumbnail, {backgroundColor: colors.inputBackground}]}>
+              <Image source={{uri: `https://img.youtube.com/vi/${video.id}/hqdefault.jpg`}}
+                accessible={false} style={StyleSheet.absoluteFill} />
+              <View style={styles.play}><Ionicons name="play" size={scaleFont(18)} color="#E62117" /></View>
+            </View>
+            <Text numberOfLines={2} style={[Typography.notoHeading6, {color: colors.text}]}>{video.title}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+      <YouTubeLink />
+      {playing && <VideoSheet video={playing} close={() => setPlaying(null)} />}
+    </>
+  );
+}
 
 export function AboutScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const {colors, isDark} = useTheme();
+  const {ink, line} = usePanelColors();
   const muted = useMuted();
-  const tab = (screen: 'Jobs' | 'Course' | 'IDCard') => navigation.popTo('MainTabs', {screen});
-  const open = (url: string) => () => {
-    Linking.openURL(url).catch(error => console.warn('Could not open the link:', error));
-  };
-
   return (
     <InfoScreen title="Momkidcare के बारे में">
-      <View style={[styles.hero, {backgroundColor: isDark ? colors.surface : '#EFF5FD'}]}>
-        <View style={styles.heroCopy}>
-          <Text accessibilityRole="header" style={[styles.heroTitle, {color: colors.text}]}>
-            स्वस्थ मातृत्व में आपका साथी
-          </Text>
-          <Text style={[styles.body, {color: muted}]}>माँ और बच्चे की देखभाल का भरोसेमंद प्लेटफ़ॉर्म।</Text>
-          <Text style={[styles.pill, {color: colors.primary, backgroundColor: colors.iconCircleBackground}]}>
-            महिलाओं के लिए, महिलाओं द्वारा
-          </Text>
-        </View>
-        <Image source={aboutHero} resizeMode="contain" accessible={false} style={styles.heroImage} />
-      </View>
-
+      <Banner about title="स्वस्थ मातृत्व में आपका साथी" text="माँ और बच्चे की देखभाल से जुड़ा प्लेटफ़ॉर्म।" image={hero} />
+      <Text style={[styles.body, styles.intro, {color: ink}]}>दिल्ली NCR में हम देखभाल का काम करने वाली महिलाओं को परिवारों से जोड़ते हैं।</Text>
       <View style={styles.stats}>
-        {STATS.map(stat => (
-          <Card key={stat.label} style={styles.stat}>
-            <Text style={[styles.statValue, {color: colors.primary}]}>{stat.value}</Text>
-            <Text style={[styles.small, {color: muted}]}>{stat.label}</Text>
-          </Card>
+        {page.stats.map(({value, label}, index) => (
+          <View key={label} style={[styles.stat, index > 0 && {borderLeftWidth: 1, borderColor: line}]}>
+            <Text style={[styles.number, {color: colors.textBlue}]}>{value}</Text>
+            <Text style={[s.small, styles.center, {color: muted}]}>{label}</Text>
+          </View>
         ))}
       </View>
-
-      <SectionTitle>हम कौन हैं</SectionTitle>
-      <Card>
-        <Text style={[styles.body, {color: colors.text}]}>{INTRO}</Text>
-        <Bullet mark="do" title="हमारा विज़न" text={VISION} />
-        <Bullet mark="do" title="हमारा मिशन" text={MISSION} />
-      </Card>
-
-      <SectionTitle>हमारी सेवाएं</SectionTitle>
-      <View style={styles.list}>
-        {SERVICES.map(service => (
-          <Card key={service.key} style={styles.service}>
-            <Image source={SERVICE_ICONS[service.key]} resizeMode="contain" accessible={false} style={styles.serviceIcon} />
-            <View style={styles.flex}>
-              <Text style={[styles.bold, {color: colors.text}]}>{service.name}</Text>
-              <Text style={[styles.small, {color: colors.primary}]}>{service.age}</Text>
-              <Text style={[styles.small, {color: muted}]}>{service.about}</Text>
-            </View>
-          </Card>
+      <Heading>जुड़ने पर आपको क्या मिलेगा</Heading>
+      <Tiles items={perks} />
+      <Heading>हमारी नैनियां क्या कहती हैं</Heading>
+      <Stories />
+      <Heading>प्रशिक्षित नैनियों के वीडियो और कार्य अनुभव</Heading>
+      <Videos />
+      <Heading>हम इनसे जुड़े हैं</Heading>
+      <View style={styles.trust}>
+        {page.trust.map(({img, sub}, index) => (
+          <View key={img} style={styles.partner}>
+            <Image source={affiliations[index]} accessibilityLabel={index ? 'DWSSC' : 'Startup India'}
+              resizeMode="contain" style={[styles.partnerLogo, isDark && styles.light]} />
+            <Text style={[styles.caption, {color: muted}]}>{sub}</Text>
+          </View>
         ))}
       </View>
-
-      <SectionTitle>Momkidcare के साथ काम क्यों करें?</SectionTitle>
-      <Card>
-        <LinkRow title="ट्रेनिंग और प्रमाणपत्र" sub="वीडियो कोर्स, स्टेज टेस्ट और प्रमाणपत्र" onPress={() => tab('Course')} />
-        <LinkRow title="वेरिफाइड परिवारों की नौकरियां" sub="हर नौकरी की पूरी जानकारी और सैलरी पहले से" onPress={() => tab('Jobs')} />
-        <LinkRow title="समय पर भुगतान" sub="पहले महीने की सैलरी सीधे बैंक खाते में" onPress={() => navigation.navigate('BankAccount')} />
-        <LinkRow title="चिकित्सा बीमा" sub="अचानक आए मेडिकल खर्चों से सुरक्षा" onPress={() => navigation.navigate('Insurance')} />
-        <LinkRow title="पहचान और सम्मान" sub="Momkidcare का आईडी कार्ड, आपके काम की पहचान" onPress={() => tab('IDCard')} />
-        <LinkRow title="रेफरल बोनस" sub="सहेली को जोड़ें, ₹1000 तक बोनस पाएं" onPress={() => navigation.navigate('ReferEarn')} />
-      </Card>
-
-      <SectionTitle>Momkidcare कैसे काम करता है?</SectionTitle>
-      <Card>
-        {HOW.map(([title, text], index) => (
-          <Bullet key={title} title={`${index + 1}. ${title}`} text={text} />
-        ))}
-        <Text style={[styles.small, {color: muted}]}>{AGGREGATOR_NOTE}</Text>
-      </Card>
-
-      <SectionTitle>पहचान और उपलब्धियां</SectionTitle>
-      <Card>
-        {BADGES.map(badge => (
-          <Bullet key={badge.title} title={badge.title} text={badge.text} note={badge.when} />
-        ))}
-      </Card>
-
-      <SectionTitle>सुरक्षा और आचार संहिता</SectionTitle>
-      <View style={styles.list}>
-        {CONDUCT.map(group => (
-          <Card key={group.title}>
-            <Text style={[styles.bold, {color: colors.text}]}>{group.title}</Text>
-            {group.items.map(([allowed, text]) => (
-              <Bullet key={text} mark={allowed ? 'do' : 'dont'} text={text} />
-            ))}
-          </Card>
+      <Help />
+      <View style={styles.social}>
+        {SOCIAL.map(({name, href}) => (
+          <Text accessibilityRole="link" key={name} onPress={() => openLink(href)}
+            style={[styles.link, {color: colors.textBlue}]}>{name}</Text>
         ))}
       </View>
-
-      <SectionTitle>नीतियां और शर्तें</SectionTitle>
-      <Card>
-        <LinkRow title="नियम और शर्तें" sub="सेवा प्रदाता अनुबंध की सभी धाराएं" onPress={() => navigation.navigate('Terms')} />
-        <LinkRow title="प्राइवेसी पॉलिसी" sub="आपकी जानकारी कैसे इस्तेमाल और सुरक्षित होती है" onPress={() => navigation.navigate('Privacy')} />
-      </Card>
-
-      <SectionTitle>संपर्क करें</SectionTitle>
-      <Card>
-        <LinkRow title="कस्टमर केयर" sub={OFFICE.phoneText} onPress={open(OFFICE.phone)} />
-        <LinkRow title="व्हाट्सऐप" sub={OFFICE.whatsappText} onPress={open(OFFICE.whatsapp)} />
-        <LinkRow title="वेबसाइट" sub={OFFICE.webText} onPress={open(OFFICE.web)} />
-        <LinkRow title="ऑफ़िस" sub={OFFICE.address} onPress={open(OFFICE.map)} />
-      </Card>
-
-      <View style={styles.foot}>
-        <MKCLogo width={98} height={41} />
-        <Text style={[styles.small, {color: muted}]}>Momkidcare नैनी ऐप</Text>
-        <Text style={[styles.small, {color: muted}]}>© {new Date().getFullYear()} Insurgics Health Solution Pvt. Ltd.</Text>
+      <View style={styles.footer}>
+        <MKCLogo width={62} height={26} />
+        <Text style={[styles.caption, {color: muted}]}>© {new Date().getFullYear()} Insurgics Health Solution Pvt. Ltd.</Text>
       </View>
     </InfoScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {flex: 1, minWidth: 0},
-  body: {...Typography.body},
-  bold: {...Typography.bodyBold},
-  small: {...Typography.caption},
-  hero: {flexDirection: 'row', alignItems: 'flex-end', borderRadius: BorderRadius.xl, overflow: 'hidden'},
-  heroCopy: {flex: 1, padding: Spacing.md, gap: Spacing.sm},
-  heroTitle: {...Typography.bodyBold, fontSize: FontSizes.subtitle2},
-  pill: {...Typography.caption, fontWeight: '700', alignSelf: 'flex-start', paddingHorizontal: scaleFont(8), paddingVertical: scaleFont(3), borderRadius: 4},
-  heroImage: {width: scaleFont(120), height: scaleFont(150)},
-  stats: {flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md},
-  stat: {flex: 1, alignItems: 'center', paddingHorizontal: scaleFont(6), gap: scaleFont(2)},
-  statValue: {...Typography.h3},
-  list: {gap: scaleFont(12)},
-  service: {flexDirection: 'row', gap: Spacing.md},
-  serviceIcon: {width: scaleFont(48), height: scaleFont(48)},
-  foot: {alignItems: 'center', gap: Spacing.xs, marginTop: Spacing.xl},
+  body: {...Typography.body, lineHeight: scaleLineHeight(23)},
+  intro: {marginTop: Layout.contentGap},
+  stats: {flexDirection: 'row', marginTop: Layout.contentGap},
+  stat: {flex: 1, paddingHorizontal: Spacing.sm, alignItems: 'center', gap: Spacing.xs},
+  number: {...Typography.golosHeading2, fontSize: FontSizes.h2x},
+  center: {textAlign: 'center'},
+  rail: {marginHorizontal: -Spacing.lg},
+  items: {gap, paddingHorizontal: Spacing.lg},
+  story: {width: storyWidth, padding: scaleFont(18), borderRadius: scaleFont(18), gap: scaleFont(14)},
+  person: {flexDirection: 'row', alignItems: 'center', gap},
+  face: {width: scaleFont(58), height: scaleFont(58), borderRadius: BorderRadius.pill, borderWidth: 2, borderColor: '#FFFFFF'},
+  quote: {position: 'absolute', right: -4, bottom: -2, width: scaleFont(22), height: scaleFont(22), borderRadius: 20,
+    textAlign: 'center', color: '#FFFFFF', fontSize: FontSizes.h3, lineHeight: scaleLineHeight(26), fontWeight: '700', borderWidth: 2, borderColor: '#FFFFFF'},
+  dots: {flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: gap},
+  dot: {height: 6, borderRadius: 4},
+  video: {width: videoWidth, gap: 6},
+  thumbnail: {aspectRatio: 16 / 9, alignItems: 'center', justifyContent: 'center', borderRadius: BorderRadius.lg, overflow: 'hidden'},
+  play: {width: scaleFont(40), height: scaleFont(40), borderRadius: BorderRadius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFFEB'},
+  channel: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 44},
+  link: {...Typography.notoSubheading5, fontSize: FontSizes.sm2},
+  overlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.54)', justifyContent: 'flex-end'},
+  sheet: {flexGrow: 0, borderTopLeftRadius: 24, borderTopRightRadius: 24},
+  handle: {width: 44, height: 5, borderRadius: 3, alignSelf: 'center'},
+  close: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
+  player: {aspectRatio: 16 / 9, marginTop: gap, borderRadius: BorderRadius.container, overflow: 'hidden', backgroundColor: '#000000', justifyContent: 'center'},
+  failure: {...Typography.body, textAlign: 'center', color: '#FFFFFF', padding: Spacing.md},
+  trust: {flexDirection: 'row', gap: Layout.itemGap},
+  partner: {flex: 1, alignItems: 'center', gap: Spacing.sm},
+  partnerLogo: {width: '100%', height: scaleFont(40), borderRadius: BorderRadius.sm},
+  light: {backgroundColor: '#FFFFFF'},
+  caption: {...Typography.caption, fontSize: FontSizes.xs2, lineHeight: scaleLineHeight(15), textAlign: 'center'},
+  social: {flexDirection: 'row', justifyContent: 'center', gap: Spacing.lg, marginTop: Layout.sectionGap, flexWrap: 'wrap'},
+  footer: {alignItems: 'center', marginTop: Layout.sectionGap, gap: Spacing.sm},
 });

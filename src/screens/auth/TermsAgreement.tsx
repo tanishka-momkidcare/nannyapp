@@ -15,7 +15,7 @@ export function TermsAgreement({agreed, onChange, onOpen}: Props) {
     <View style={styles.row}>
       <TouchableOpacity
         accessibilityRole="checkbox"
-        accessibilityLabel="I agree to Terms & Conditions"
+        accessibilityLabel="मैं नियम और शर्तों से सहमत हूँ"
         aria-checked={agreed}
         hitSlop={8}
         onPress={() => onChange(!agreed)}
@@ -26,10 +26,11 @@ export function TermsAgreement({agreed, onChange, onOpen}: Props) {
         ]}>
         {agreed && <Text style={[styles.checkmark, {color: colors.textInverse}]}>✓</Text>}
       </TouchableOpacity>
-      <Text style={[styles.text, {color: colors.textSecondary}]}>I agree to </Text>
+      <Text style={[styles.text, {color: colors.textSecondary}]}>मैं </Text>
       <TouchableOpacity accessibilityRole="link" onPress={onOpen} hitSlop={8} style={styles.link}>
-        <Text style={[styles.text, styles.linkText, {color: colors.textBlue}]}>Terms &amp; Conditions</Text>
+        <Text style={[styles.text, styles.linkText, {color: colors.textBlue}]}>नियम और शर्तों</Text>
       </TouchableOpacity>
+      <Text style={[styles.text, {color: colors.textSecondary}]}> से सहमत हूँ</Text>
     </View>
   );
 }

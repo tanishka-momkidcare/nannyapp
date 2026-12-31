@@ -1,143 +1,159 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {getCurrentJobLocation, getCurrentPosition} from '../../services/location/currentPosition';
-import {isApproximateOnly} from '../../services/location/permissions';
+import {configureForegroundLocation, isApproximateOnly, requestAndroidForegroundLocation} from '../../services/location/permissions';
+import type {JobLocation} from '../../services/jobLocationApi';
+import {isRecord} from '../../services/apiRequest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActivityIndicator,
   FlatList,
   Alert,
-  StatusBar,
+  Keyboard,
+  PermissionsAndroid,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
 import {useAuth, useTheme} from '../../context';
 import {ScreenHeader} from '../../components/ScreenHeader';
+import {ScreenWrapper} from '../../components/ScreenWrapper';
 import {BorderRadius, FontSizes, Spacing, GOOGLE_MAPS_API_KEY} from '../../constants';
 import type {AppStackParamList} from '../../navigation/types';
 
 type PlacePrediction = {
   place_id: string;
-  description: string;
   structured_formatting: {
     main_text: string;
-    secondary_text: string;
+    secondary_text?: string;
   };
 };
 
-type RecentSearch = {
+type Place = {
   id: string;
   main: string;
-  secondary: string;
-  lat: number;
-  lng: number;
-  timestamp: number;
+  secondary?: string;
 };
+type Coordinates = {lat: number; lng: number};
+type RecentSearch = Place & Coordinates;
 
 const RECENT_STORAGE_KEY = '@nannyapp_recent_location_edits';
 const MAX_RECENTS = 5;
 
-async function searchPlaces(query: string, anchor: {lat: number; lng: number} | null): Promise<PlacePrediction[]> {
-  if (query.trim().length < 2) return [];
-
+async function fetchPlaces(path: string, controller: AbortController) {
+  if (!GOOGLE_MAPS_API_KEY) throw new Error('Google Maps is not configured');
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const url =
-      `https://maps.googleapis.com/maps/api/place/autocomplete/json` +
-      `?input=${encodeURIComponent(query)}` +
-      (anchor ? `&location=${anchor.lat},${anchor.lng}&radius=50000` : '') +
-      `&language=hi` +
-      `&components=country:in` +
-      `&key=${GOOGLE_MAPS_API_KEY}`;
-
-    const res = await fetch(url);
-    const data = await res.json();
-    return data.predictions || [];
-  } catch {
-    return [];
+    const res = await fetch(`https://maps.googleapis.com/maps/api/place/${path}&key=${GOOGLE_MAPS_API_KEY}`,
+      {signal: controller.signal});
+    if (!res.ok) throw new Error(`Place lookup failed: HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isRecord(data)) throw new Error('Invalid Google Places response');
+    return data;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-async function getPlaceDetails(placeId: string): Promise<{lat: number; lng: number} | null> {
-  try {
-    const url =
-      `https://maps.googleapis.com/maps/api/place/details/json` +
-      `?place_id=${placeId}` +
-      `&fields=geometry` +
-      `&key=${GOOGLE_MAPS_API_KEY}`;
-    const res = await fetch(url);
-    const data = await res.json();
+function isPrediction(item: unknown): item is PlacePrediction {
+  if (!isRecord(item) || typeof item.place_id !== 'string' || !item.place_id.trim()) return false;
+  const text = item.structured_formatting;
+  return isRecord(text) && typeof text.main_text === 'string' && !!text.main_text.trim() &&
+    (text.secondary_text === undefined || typeof text.secondary_text === 'string');
+}
 
-    const loc = data.result?.geometry?.location;
-    if (!Number.isFinite(loc?.lat) || !Number.isFinite(loc?.lng)) return null;
-
-    return {lat: loc.lat, lng: loc.lng};
-  } catch {
-    return null;
+async function searchPlaces(query: string, anchor: Coordinates | null, controller: AbortController): Promise<Place[]> {
+  const data = await fetchPlaces(`autocomplete/json?input=${encodeURIComponent(query)}` +
+    (anchor ? `&location=${anchor.lat},${anchor.lng}&radius=50000` : '') + '&language=hi&components=country:in', controller);
+  if (data.status === 'ZERO_RESULTS') return [];
+  if (data.status !== 'OK' || !Array.isArray(data.predictions) || !data.predictions.every(isPrediction)) {
+    throw new Error('Invalid place predictions');
   }
+  return data.predictions.map(({place_id, structured_formatting}) => ({
+    id: place_id, main: structured_formatting.main_text, secondary: structured_formatting.secondary_text,
+  }));
+}
+
+async function getPlaceDetails(placeId: string, controller: AbortController): Promise<Coordinates> {
+  const data = await fetchPlaces(`details/json?place_id=${encodeURIComponent(placeId)}&fields=geometry`, controller);
+  const geometry = isRecord(data.result) && data.result.geometry;
+  const loc = isRecord(geometry) && geometry.location;
+  if (data.status !== 'OK' || !isRecord(loc) || typeof loc.lat !== 'number' || typeof loc.lng !== 'number') {
+    throw new Error('Selected place has no coordinates');
+  }
+  return {lat: loc.lat, lng: loc.lng};
 }
 
 async function loadRecents(): Promise<RecentSearch[]> {
   try {
     const raw = await AsyncStorage.getItem(RECENT_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return [];
+    const items: unknown = JSON.parse(raw);
+    if (!Array.isArray(items) || !items.every(item => typeof item?.id === 'string' &&
+      typeof item.main === 'string' && Number.isFinite(item.lat) && Number.isFinite(item.lng) &&
+      (item.secondary === undefined || typeof item.secondary === 'string'))) {
+      throw new Error('Invalid recent locations');
+    }
+    return items;
   } catch {
+    console.warn('[JobLocation] Could not load recent locations');
     return [];
   }
 }
 
-async function saveRecent(item: RecentSearch) {
-  try {
-    const existing = await loadRecents();
-    const deduped = existing.filter(r => r.id !== item.id);
-    const updated = [item, ...deduped].slice(0, MAX_RECENTS);
-    await AsyncStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(updated));
-  } catch {}
-}
+type Props = {
+  onBack?: () => void;
+  onPick?: (location: Pick<JobLocation, 'address' | 'latitude' | 'longitude'>) => void;
+};
 
-async function clearRecents() {
-  try {
-    await AsyncStorage.removeItem(RECENT_STORAGE_KEY);
-  } catch {}
-}
-
-export function EditLocationScreen() {
+export function EditLocationScreen({onBack, onPick}: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList, 'EditLocation'>>();
   const {colors, isDark} = useTheme();
-  const {saveJobLocation, hasJobLocation, locationAccess} = useAuth();
-  const searchOnly = isApproximateOnly(locationAccess);
+  const {saveJobLocation, locationAccess} = useAuth();
+  const picking = !!onPick;
+  const searchOnly = !picking && isApproximateOnly(locationAccess);
 
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<PlacePrediction[]>([]);
+  const [results, setResults] = useState<Place[]>([]);
   const [recents, setRecents] = useState<RecentSearch[]>([]);
   const [loading, setLoading] = useState(false);
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const anchor = useRef<{lat: number; lng: number} | null>(null);
+  const [selection, setSelection] = useState<'idle' | 'locating' | 'saving'>('idle');
+  const busy = selection !== 'idle';
+  const [error, setError] = useState('');
+  const anchor = useRef<Coordinates | null>(null);
   const pending = useRef(false);
-  const searchVersion = useRef(0);
-
+  const request = useRef<AbortController | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<TextInput>(null);
+  const mounted = useRef(false);
 
-  useEffect(() => {
-    const focusTimer = setTimeout(() => inputRef.current?.focus(), 250);
-    void loadRecents().then(setRecents);
-    return () => {
-      clearTimeout(focusTimer);
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      searchVersion.current += 1;
-    };
+  const cancelLookup = useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    request.current?.abort();
+    request.current = null;
   }, []);
 
   useEffect(() => {
-    if (searchOnly) return;
+    mounted.current = true;
+    const focusTimer = picking ? undefined : setTimeout(() => inputRef.current?.focus(), 250);
+    if (!picking) void loadRecents().then(items => {
+      if (mounted.current) setRecents(items);
+    });
+    return () => {
+      mounted.current = false;
+      if (focusTimer !== undefined) clearTimeout(focusTimer);
+      cancelLookup();
+    };
+  }, [picking, cancelLookup]);
+
+  useEffect(() => {
+    if (picking || searchOnly) return;
     let active = true;
     getCurrentPosition().then(({coords}) => {
       if (active) anchor.current = {lat: coords.latitude, lng: coords.longitude};
@@ -146,102 +162,139 @@ export function EditLocationScreen() {
       active = false;
       anchor.current = null;
     };
-  }, [searchOnly]);
+  }, [picking, searchOnly]);
 
-  async function selectLocation(resolve: () => Promise<{label: string; lat: number; lng: number; recent?: RecentSearch}>) {
+  async function selectLocation(resolve: () => Promise<(Coordinates & {label: string; recent?: RecentSearch}) | null>) {
     if (pending.current) return;
     pending.current = true;
-    setGpsLoading(true);
+    cancelLookup();
+    setLoading(false);
+    Keyboard.dismiss();
+    setError('');
+    setSelection('locating');
     try {
-      const {label, lat, lng, recent} = await resolve();
-      if (!navigation.isFocused()) return;
-      setSaving(true);
+      const selected = await resolve();
+      if (!selected || !mounted.current || !navigation.isFocused()) return;
+      const {label, lat, lng, recent} = selected;
+      if (!label.trim() || !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180) {
+        throw new Error('Invalid location');
+      }
+      if (onPick) {
+        onPick({address: label.trim(), latitude: lat, longitude: lng});
+        return;
+      }
+      setSelection('saving');
       await saveJobLocation(label, lat, lng);
-      if (recent) void saveRecent(recent);
-      // The first save replaces the setup stack; only an existing profile edit should pop.
-      if (hasJobLocation && navigation.isFocused() && navigation.canGoBack()) {
+      if (recent) {
+        const updated = [recent, ...recents.filter(item => item.id !== recent.id)].slice(0, MAX_RECENTS);
+        void AsyncStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(updated))
+          .catch(() => console.warn('[JobLocation] Could not save recent location'));
+      }
+      if (mounted.current && !onBack && navigation.isFocused() && navigation.canGoBack()) {
         navigation.goBack();
       }
-    } catch (error) {
-      console.warn('[JobLocation] Selection failed', error instanceof Error ? error.message : 'GPS unavailable');
-      Alert.alert('लोकेशन सेव नहीं हुई', 'कृपया फिर से कोशिश करें या दूसरा एरिया चुनें।');
+    } catch {
+      if (!mounted.current) return;
+      if (picking) {
+        setError('लोकेशन नहीं मिली। फिर कोशिश करें या अपना एरिया खोजें।');
+      } else {
+        console.warn('[JobLocation] Selection failed');
+        Alert.alert('लोकेशन सेव नहीं हुई', 'कृपया फिर से कोशिश करें या दूसरा एरिया चुनें।');
+      }
     } finally {
       pending.current = false;
-      setSaving(false);
-      setGpsLoading(false);
+      if (mounted.current) setSelection('idle');
     }
   }
 
-  const handleSearch = useCallback((text: string) => {
-    const version = ++searchVersion.current;
+  function handleSearch(text: string) {
+    if (pending.current) return;
     setQuery(text);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-
-    if (text.trim().length < 2) {
-      setLoading(false);
-      setResults([]);
-      return;
-    }
-
-    setLoading(true);
+    const term = text.trim();
+    if (term === query.trim() && !error) return;
+    cancelLookup();
+    setError('');
+    setResults([]);
+    setLoading(term.length >= 2);
+    if (term.length < 2) return;
     debounceRef.current = setTimeout(async () => {
-      const predictions = await searchPlaces(text, anchor.current);
-      if (version !== searchVersion.current) return;
-      setResults(predictions);
-      setLoading(false);
+      const controller = new AbortController();
+      request.current = controller;
+      try {
+        const predictions = await searchPlaces(term, anchor.current, controller);
+        if (request.current === controller) setResults(predictions);
+      } catch {
+        if (request.current !== controller) return;
+        setError('लोकेशन खोज नहीं पाए। फिर कोशिश करें।');
+      } finally {
+        if (request.current === controller) {
+          request.current = null;
+          setLoading(false);
+        }
+      }
     }, 350);
-  }, []);
-
-  function fromRecent(recent: RecentSearch) {
-    const label = recent.main + (recent.secondary ? `, ${recent.secondary}` : '');
-    return {label, lat: recent.lat, lng: recent.lng, recent};
   }
 
-  function handleSelectPlace(prediction: PlacePrediction) {
+  function handleSelectPlace(item: Place | RecentSearch) {
     return selectLocation(async () => {
-      const details = await getPlaceDetails(prediction.place_id);
-      if (!details) throw new Error('Selected place has no coordinates');
-      return fromRecent({
-        id: prediction.place_id,
-        main: prediction.structured_formatting.main_text,
-        secondary: prediction.structured_formatting.secondary_text,
-        ...details,
-        timestamp: Date.now(),
-      });
+      const label = item.main + (item.secondary ? `, ${item.secondary}` : '');
+      if ('lat' in item) return {label, lat: item.lat, lng: item.lng, recent: item};
+      request.current = new AbortController();
+      const details = await getPlaceDetails(item.id, request.current);
+      return {label, ...details, recent: {...item, ...details}};
     });
   }
 
   function handleUseCurrentLocation() {
-    return selectLocation(getCurrentJobLocation);
+    return selectLocation(async () => {
+      if (picking) {
+        if (Platform.OS === 'android') {
+          const grant = await requestAndroidForegroundLocation(true);
+          if (grant !== PermissionsAndroid.RESULTS.GRANTED) {
+            setError('GPS के लिए सेटिंग्स में सटीक लोकेशन की अनुमति दें या अपना एरिया खोजें।');
+            return null;
+          }
+        } else {
+          configureForegroundLocation();
+        }
+        if (!mounted.current) return null;
+      }
+      return getCurrentJobLocation();
+    });
   }
 
-  const handleClearRecents = useCallback(async () => {
-    await clearRecents();
-    setRecents([]);
-  }, []);
+  async function handleClearRecents() {
+    try {
+      await AsyncStorage.removeItem(RECENT_STORAGE_KEY);
+      setRecents([]);
+    } catch {
+      setError('हाल की खोज नहीं हटी। फिर कोशिश करें।');
+    }
+  }
 
   const showRecents = query.trim().length < 2 && recents.length > 0;
 
   return (
-    <SafeAreaView style={[s.safe, {backgroundColor: colors.background}]}> 
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
-
-      <ScreenHeader title="Job Location" />
+    <ScreenWrapper>
+      <ScreenHeader title={picking ? 'अपनी लोकेशन चुनें' : 'जॉब लोकेशन'} onBack={onBack} />
 
       <View style={s.header}>
         <View style={[s.searchBox, {backgroundColor: colors.inputBackground, borderColor: colors.inputBorder}]}> 
           <Ionicons name="search-outline" size={18} color={colors.inputPlaceholder} style={{marginRight: 8}} />
           <TextInput
             ref={inputRef}
+            accessibilityLabel="लोकेशन खोजें"
             style={[s.searchInput, {color: colors.inputText}]}
             placeholder="नई लोकेशन खोजें"
             placeholderTextColor={colors.inputPlaceholder}
             value={query}
             onChangeText={handleSearch}
+            onSubmitEditing={() => handleSearch(query)}
+            editable={!busy}
             returnKeyType="search"
             autoCorrect={false}
           />
-          {query.length > 0 ? (
+          {query.length > 0 && !busy ? (
             <TouchableOpacity onPress={() => handleSearch('')}>
               <Ionicons name="close-circle" size={18} color={colors.textMuted} />
             </TouchableOpacity>
@@ -257,102 +310,81 @@ export function EditLocationScreen() {
             borderColor: isDark ? colors.inputBorder : colors.primaryLight,
           },
         ]}
+        accessibilityRole="button"
+        accessibilityLabel="वर्तमान लोकेशन उपयोग करें"
         onPress={handleUseCurrentLocation}
-        disabled={gpsLoading}
+        disabled={busy}
         activeOpacity={0.75}>
         <View style={[s.gpsIconWrap, {backgroundColor: colors.primaryLight}]}> 
-          {gpsLoading
+          {busy
             ? <ActivityIndicator size="small" color={colors.primary} />
             : <Ionicons name="locate" size={17} color={colors.primary} />}
         </View>
         <View style={{flex: 1}}>
           <Text style={[s.gpsTitle, {color: colors.text}]}>वर्तमान लोकेशन उपयोग करें</Text>
           <Text style={[s.gpsSub, {color: colors.textMuted}]}>
-            {saving ? 'सेव हो रहा है...' : gpsLoading ? 'लोकेशन ढूंढ रहे हैं...' : 'GPS से ऑटो लोकेशन चुनें'}
+            {selection === 'saving' ? 'सेव हो रहा है...' : busy ? 'लोकेशन ढूंढ रहे हैं...' : 'GPS से ऑटो लोकेशन चुनें'}
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
       </TouchableOpacity>}
 
-      {showRecents ? (
-        <View style={s.listWrap}>
+      {!!error && <Text accessibilityRole="alert" style={[s.error, {color: colors.danger}]}>{error}</Text>}
+      <View style={s.listWrap}>
+        {showRecents && (
           <View style={s.recentHeader}>
             <Text style={[s.sectionTitle, {color: colors.text}]}>हाल की खोज</Text>
-            <TouchableOpacity onPress={handleClearRecents}>
-              <Text style={[s.clearText, {color: colors.primary}]}>Clear</Text>
+            <TouchableOpacity disabled={busy} onPress={handleClearRecents}>
+              <Text style={[s.clearText, {color: colors.primary}]}>हटाएँ</Text>
             </TouchableOpacity>
           </View>
-          <FlatList
-            data={recents}
+        )}
+        {loading ? (
+          <View style={s.loadingWrap}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={[s.loadingText, {color: colors.textMuted}]}>खोज रहे हैं...</Text>
+          </View>
+        ) : (
+          <FlatList<Place | RecentSearch>
+            data={showRecents ? recents : results}
+            keyboardShouldPersistTaps="handled"
             keyExtractor={item => item.id}
             renderItem={({item}) => (
               <TouchableOpacity
                 style={[s.resultItem, {backgroundColor: colors.background}]}
                 activeOpacity={0.65}
-                disabled={gpsLoading}
-                onPress={() => selectLocation(async () => fromRecent(item))}>
-                <View style={[s.resultIconWrap, {backgroundColor: isDark ? colors.accentSurface : colors.cardWarm}]}>
-                  <Ionicons name="time-outline" size={18} color={colors.accent} />
+                disabled={busy}
+                onPress={() => handleSelectPlace(item)}>
+                <View style={[s.resultIconWrap, {backgroundColor: showRecents
+                  ? (isDark ? colors.accentSurface : colors.cardWarm) : colors.iconCircleBackground}]}>
+                  <Ionicons name={showRecents ? 'time-outline' : 'location-outline'} size={18}
+                    color={showRecents ? colors.accent : colors.iconBlue} />
                 </View>
                 <View style={s.resultTextWrap}>
                   <Text style={[s.resultMain, {color: colors.text}]} numberOfLines={1}>{item.main}</Text>
-                  <Text style={[s.resultSub, {color: colors.textMuted}]} numberOfLines={1}>{item.secondary}</Text>
+                  {!!item.secondary && <Text style={[s.resultSub, {color: colors.textMuted}]} numberOfLines={1}>{item.secondary}</Text>}
                 </View>
                 <Ionicons name="arrow-forward-outline" size={16} color={colors.textMuted} />
               </TouchableOpacity>
             )}
+            ListEmptyComponent={error || busy ? null : (
+              <View style={s.emptyWrap}>
+                <Text style={[s.emptyText, {color: colors.textMuted}]}>
+                  {query.trim().length >= 2 ? 'कोई लोकेशन नहीं मिली। दूसरा एरिया खोजें।' : 'लोकेशन खोजें और चुनें'}
+                </Text>
+              </View>
+            )}
             ItemSeparatorComponent={() => <View style={[s.sep, {backgroundColor: colors.divider}]} />}
             showsVerticalScrollIndicator={false}
           />
-        </View>
-      ) : (
-        <View style={s.listWrap}>
-          {loading ? (
-            <View style={s.loadingWrap}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={[s.loadingText, {color: colors.textMuted}]}>Searching...</Text>
-            </View>
-          ) : (
-            <FlatList
-              data={results}
-              keyExtractor={item => item.place_id}
-              renderItem={({item}) => (
-                <TouchableOpacity
-                  style={[s.resultItem, {backgroundColor: colors.background}]}
-                  activeOpacity={0.65}
-                  disabled={gpsLoading}
-                  onPress={() => handleSelectPlace(item)}>
-                  <View style={[s.resultIconWrap, {backgroundColor: colors.iconCircleBackground}]}>
-                    <Ionicons name="location-outline" size={18} color={colors.iconBlue} />
-                  </View>
-                  <View style={s.resultTextWrap}>
-                    <Text style={[s.resultMain, {color: colors.text}]} numberOfLines={1}>
-                      {item.structured_formatting.main_text}
-                    </Text>
-                    <Text style={[s.resultSub, {color: colors.textMuted}]} numberOfLines={1}>
-                      {item.structured_formatting.secondary_text}
-                    </Text>
-                  </View>
-                  <Ionicons name="arrow-forward-outline" size={16} color={colors.textMuted} />
-                </TouchableOpacity>
-              )}
-              ListEmptyComponent={
-                <View style={s.emptyWrap}>
-                  <Text style={[s.emptyText, {color: colors.textMuted}]}>लोकेशन खोजें और चुनें</Text>
-                </View>
-              }
-              ItemSeparatorComponent={() => <View style={[s.sep, {backgroundColor: colors.divider}]} />}
-              showsVerticalScrollIndicator={false}
-            />
-          )}
-        </View>
-      )}
-    </SafeAreaView>
+        )}
+      </View>
+    </ScreenWrapper>
   );
 }
 
 const s = StyleSheet.create({
-  safe: {flex: 1},
+  error: {marginHorizontal: Spacing.lg, marginBottom: Spacing.sm, fontSize: FontSizes.body},
   header: {
     flexDirection: 'row',
     alignItems: 'center',

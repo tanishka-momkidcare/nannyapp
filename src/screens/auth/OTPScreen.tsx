@@ -3,29 +3,28 @@ import {
   ActivityIndicator,
   Dimensions,
   Modal,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { AuthFormScrollView } from './AuthFormScrollView';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AuthFormScrollView, AuthHeading } from './AuthFormScrollView';
+import { ScreenWrapper } from '../../components/ScreenWrapper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { BottomRightDecoration } from '../../components/BottomRightDecoration';
 import { Button } from '../../components/Button';
 import { Glyph } from '../../components/Glyph';
 import { Enter } from '../../components/Motion';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { useRetryDelay } from '../../hooks/useRetryDelay';
 import Svg, { Path } from 'react-native-svg';
 import { useAuth, useTheme } from '../../context';
 import { FontSizes, BorderRadius, Spacing } from '../../constants';
 import type { AuthStackParamList } from '../../navigation/types';
 import { sendOtp, verifyOtp } from '../../services/authApi';
-import { LoginScreenMomWithBaby } from '../../assets/images/LoginScreenMomWithBaby';
-import { MKCLogo } from '../../assets/images/MKCLogo';
-import { MKCLogoIconBlue } from '../../assets/images/MKCLogoIconBlue';
+import { ApiError } from '../../services/apiRequest';
+import { signupError } from '../../services/signupError';
 import { LoginScreenBottomIcon } from '../../assets/images/LoginScreenBottomIcon';
 import { GreyLockIcon } from '../../assets/images/GreyLockIcon';
 
@@ -38,18 +37,23 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'OTPVerification'>;
 export function OTPScreen({ route, navigation }: Props) {
   const { phone } = route.params;
   const { signIn } = useAuth();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const reduceMotion = useReducedMotion();
 
-  const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
+  const [otp, setOtp] = useState<string[]>(() => Array(OTP_LENGTH).fill(''));
   const [timer, setTimer] = useState(0);
-  const [sendState, setSendState] = useState<'sending' | 'sent' | 'failed'>('sending');
+  const [sendState, setSendState] = useState<'sending' | 'sent' | 'failed' | 'expired'>('sending');
+  const {waiting, delayRetry} = useRetryDelay();
   const [verifying, setVerifying] = useState(false);
+  const verificationPending = useRef(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [focusedBox, setFocusedBox] = useState<number | null>(null);
   const inputRefs = useRef<(TextInput | null)[]>([]);
   const sending = sendState === 'sending';
   const sendFailed = sendState === 'failed';
+  const countingDown = timer > 0;
+  const code = otp.join('');
+  const canVerify = code.length === OTP_LENGTH && sendState === 'sent' && !verifying && !waiting;
 
   useEffect(() => {
     if (!sending) return;
@@ -63,20 +67,17 @@ export function OTPScreen({ route, navigation }: Props) {
     }).catch((error: unknown) => {
       if (!active) return;
       setSendState('failed');
-      setErrorMsg(error instanceof Error && error.message
-        ? error.message
-        : 'OTP भेजने में समस्या हुई। कृपया पुनः प्रयास करें।');
+      delayRetry(error);
+      setErrorMsg(signupError(error, 'OTP नहीं भेज पाए। फिर कोशिश करें।'));
     });
     return () => { active = false; };
-  }, [phone, sending]);
+  }, [phone, sending, delayRetry]);
 
   useEffect(() => {
-    if (timer <= 0) {
-      return;
-    }
-    const id = setInterval(() => setTimer(t => t - 1), 1000);
+    if (!countingDown) return;
+    const id = setInterval(() => setTimer(t => Math.max(0, t - 1)), 1000);
     return () => clearInterval(id);
-  }, [timer]);
+  }, [countingDown]);
 
   function handleChange(text: string, index: number) {
     let digits = text.replace(/\D/g, '');
@@ -110,10 +111,8 @@ export function OTPScreen({ route, navigation }: Props) {
   }
 
   async function handleVerify() {
-    const code = otp.join('');
-    if (code.length < OTP_LENGTH || sendState !== 'sent' || verifying) {
-      return;
-    }
+    if (!canVerify || verificationPending.current) return;
+    verificationPending.current = true;
     setVerifying(true);
     try {
       const result = await verifyOtp(phone, code);
@@ -121,24 +120,29 @@ export function OTPScreen({ route, navigation }: Props) {
         .filter(Boolean)
         .join(' ');
 
-      // Login should happen right after OTP verification.
-      // Preferred job location can be saved later via separate API flow.
       await signIn(
         result.accessToken,
         result.refreshToken,
         result.vendor.id,
         result.vendor.mobile,
-        {name: vendorName, termsAccepted: route.params.termsAccepted},
+        {name: vendorName, termsAccepted: route.params.termsAccepted, onboardingProgress: result.onboardingProgress},
       );
-    } catch (e: any) {
-      setErrorMsg(e.message || 'OTP सत्यापन में समस्या हुई।');
+    } catch (error) {
+      delayRetry(error);
+      if (error instanceof ApiError && error.code === 'OTP_EXPIRED') {
+        setSendState('expired');
+        setOtp(Array(OTP_LENGTH).fill(''));
+        setTimer(0);
+      }
+      setErrorMsg(signupError(error, 'OTP वेरिफाई नहीं हुआ। फिर कोशिश करें।'));
     } finally {
+      verificationPending.current = false;
       setVerifying(false);
     }
   }
 
   function handleResend() {
-    if (timer > 0 || sending || verifying) {
+    if (countingDown || sending || verificationPending.current || waiting) {
       return;
     }
     setSendState('sending');
@@ -146,7 +150,6 @@ export function OTPScreen({ route, navigation }: Props) {
     setErrorMsg('');
   }
 
-  const canVerify = otp.join('').length === OTP_LENGTH && sendState === 'sent' && !verifying;
   const statusText = sending
     ? `+91 ${phone} पर OTP भेज रहे हैं…`
     : sendFailed
@@ -154,14 +157,7 @@ export function OTPScreen({ route, navigation }: Props) {
       : `+91 ${phone} पर OTP भेज दिया गया है।`;
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: colors.background }]}
-    >
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
-
+    <ScreenWrapper style={styles.container}>
       <AuthFormScrollView>
         {/* ── Back button ── */}
         <TouchableOpacity
@@ -180,29 +176,7 @@ export function OTPScreen({ route, navigation }: Props) {
           </Svg>
         </TouchableOpacity>
 
-        {/* ── Hero ── */}
-        <View style={styles.heroSection}>
-          <View style={styles.heroImageWrap}>
-            <LoginScreenMomWithBaby width={width * 0.8} height={width * 0.62} />
-          </View>
-        </View>
-
-        {/* ── Logo ── */}
-        <View style={styles.logoContainer}>
-          <MKCLogoIconBlue
-            width={150}
-            height={150}
-            style={styles.logoIcon}
-          />
-          <MKCLogo
-            width={98}
-            height={41}
-            style={styles.logoMain}
-          />
-        </View>
-
-        {/* ── Title ── */}
-        <Text style={[styles.title, { color: colors.text }]}>OTP सत्यापन</Text>
+        <AuthHeading title="OTP डालें" />
         <View style={styles.statusRow}>
           <View style={[styles.statusIcon, {backgroundColor: colors.selectedRow}]}>
             {sending ? (
@@ -253,7 +227,7 @@ export function OTPScreen({ route, navigation }: Props) {
                   : null,
               ]}
               value={digit}
-              editable={!sendFailed && !verifying}
+              editable={!sendFailed && sendState !== 'expired' && !verifying && !waiting}
               onFocus={() => setFocusedBox(i)}
               onBlur={() => setFocusedBox(current => current === i ? null : current)}
               onChangeText={text => handleChange(text, i)}
@@ -285,20 +259,20 @@ export function OTPScreen({ route, navigation }: Props) {
               {!sendFailed && (
                 <Text style={[styles.resendQuestion, {color: colors.textSecondary}]}>OTP नहीं मिला?</Text>
               )}
-              {timer > 0 ? (
+              {countingDown ? (
                 <Text style={[styles.resendText, {color: colors.textSecondary}]}>
-                  {`${timer} सेकंड में पुनः भेजें`}
+                  {`${timer} सेकंड में दोबारा भेजें`}
                 </Text>
               ) : (
                 <TouchableOpacity
                   accessibilityRole="button"
                   onPress={handleResend}
-                  disabled={verifying}
+                  disabled={verifying || waiting}
                   hitSlop={8}
                   style={styles.retry}
                   activeOpacity={0.7}>
                   <Glyph name="refresh" size={16} color={colors.iconBlue} />
-                  <Text style={[styles.resendText, {color: colors.textBlue}]}>पुनः भेजें</Text>
+                  <Text style={[styles.resendText, {color: colors.textBlue}]}>दोबारा भेजें</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -309,7 +283,7 @@ export function OTPScreen({ route, navigation }: Props) {
 
         {/* ── Verify button ── */}
         <Button
-          label="सत्यापित करें"
+          label="OTP वेरिफाई करें"
           arrow
           disabled={!canVerify}
           icon={<GreyLockIcon width={15} height={15} color={canVerify ? '#FFFFFF' : undefined} />}
@@ -327,7 +301,7 @@ export function OTPScreen({ route, navigation }: Props) {
       <Modal
         visible={verifying}
         transparent
-        animationType="fade"
+        animationType={reduceMotion ? 'none' : 'fade'}
         statusBarTranslucent
       >
         <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
@@ -339,15 +313,12 @@ export function OTPScreen({ route, navigation }: Props) {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </ScreenWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    overflow: 'hidden',
-  },
+  container: {overflow: 'hidden'},
   flex: {
     flex: 1,
   },
@@ -356,43 +327,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginHorizontal: Spacing.lg,
     marginBottom: 8,
-  },
-  logoIcon: {
-    marginLeft: -88,
-    marginTop: -100,
-  },
-  logoMain: {
-    paddingHorizontal: 24,
-    marginTop: -50,
-  },
-
-  /* ── Hero ── */
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: width * 0.75,
-    marginTop: 20,
-  },
-  heroImageWrap: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  /* ── Logo ── */
-  logoContainer: {
-    paddingHorizontal: 0,
-    marginBottom: 14,
-    gap: 2,
-  },
-
-  /* ── Text ── */
-  title: {
-    fontSize: FontSizes.title,
-    fontWeight: '800',
-    paddingHorizontal: Spacing.lg,
-    marginBottom: 4,
-    lineHeight: 28,
   },
   statusRow: {
     flexDirection: 'row',
