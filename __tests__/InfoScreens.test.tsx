@@ -1,12 +1,16 @@
 import React from 'react';
-import {Alert, Linking, Modal, Text, TouchableOpacity} from 'react-native';
+import {Alert, Animated, Linking, Modal, Text, TouchableOpacity} from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import {AboutScreen, AgreementScreen, PrivacyScreen, TermsScreen} from '../src/screens/about';
 import {OFFICE} from '../src/content/about';
 import terms from '../src/content/appTerms.json';
 
-const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), getState: () => ({routeNames: ['Chat']})};
+const mockNavigation = {
+  navigate: jest.fn(), goBack: jest.fn(), getState: () => ({routeNames: ['Chat']}),
+  addListener: jest.fn((_event: string, _listener: () => void) => jest.fn()),
+};
 jest.mock('react-native-config', () => ({}));
+jest.mock('../src/hooks/useReducedMotion', () => ({useReducedMotion: () => true}));
 jest.mock('@react-navigation/native', () => ({useNavigation: () => mockNavigation}));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: require('react-native').View, useSafeAreaInsets: () => ({top: 0, bottom: 0}),
@@ -85,14 +89,34 @@ test('app terms initially show seven sections and keep expanded sections indepen
   await ReactTestRenderer.act(async () => renderer.unmount());
 });
 
-test('an Academy thumbnail opens its video and closing the sheet removes the player', async () => {
+test('Academy playback expands in the video row and restores the same thumbnails on close', async () => {
+  mockNavigation.addListener.mockClear();
   let renderer!: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => void (renderer = ReactTestRenderer.create(<AboutScreen />)));
-  const video = renderer.root.findByProps({accessibilityLabel: '4 तरह के बच्चों की देखभाल'});
-  await ReactTestRenderer.act(async () => video.props.onPress());
-  expect(renderer.root.findAll(node => node.props.source?.uri?.includes('/embed/VIUeP1TCMak'))).not.toHaveLength(0);
-  await ReactTestRenderer.act(async () => renderer.root.findByType(Modal).props.onRequestClose());
+  const press = (accessibilityLabel: string) =>
+    ReactTestRenderer.act(async () => renderer.root.findByProps({accessibilityLabel}).props.onPress());
+  const playing = (id: string) => renderer.root.findAll(node => node.props.source?.uri?.includes(`/embed/${id}`)).length > 0;
+  const first = '4 तरह के बच्चों की देखभाल';
+  const thumbnail = renderer.root.findByProps({accessibilityLabel: first});
+  const row = renderer.root.findByType(Animated.ScrollView);
+  await ReactTestRenderer.act(async () => row.props.onLayout({nativeEvent: {layout: {width: 390, height: 150}}}));
+  await press(first);
   expect(renderer.root.findAllByType(Modal)).toHaveLength(0);
+  expect(row.props.pointerEvents).toBe('none');
+  expect(row.parent!.findByProps({accessibilityLabel: 'वीडियो बंद करें'})).toBeDefined();
+  expect(playing('VIUeP1TCMak')).toBe(true);
+  await press('वीडियो बंद करें');
+  expect(playing('VIUeP1TCMak')).toBe(false);
+  expect(row.props.pointerEvents).toBe('auto');
+  expect(renderer.root.findByProps({accessibilityLabel: first})).toBe(thumbnail);
+  await press('नैनी और जापा: करियर की नई दिशा');
+  expect(playing('hCrLuXYjwxI')).toBe(true);
+  await press('वीडियो बंद करें');
+  expect(playing('hCrLuXYjwxI')).toBe(false);
+  await press(first);
+  const blur = mockNavigation.addListener.mock.calls.find(([event]) => event === 'blur')![1];
+  await ReactTestRenderer.act(async () => blur());
+  expect(playing('VIUeP1TCMak')).toBe(false);
   await ReactTestRenderer.act(async () => renderer.unmount());
 });
 

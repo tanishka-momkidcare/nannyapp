@@ -223,13 +223,13 @@ test('signed-in details and the existing shortcuts stay accessible under My Sett
   expect(labels()).not.toContain('Location Debug');
 });
 
-test('release settings do not expose the development location tool', async () => {
-  mockVendor = {name: 'Meera', mobile: '0123456789', location: 'Sector 12'};
+test.each([ProfileSettingsScreen, ProfileScreen])('release %p hides My Settings but keeps About links', async Screen => {
   Object.defineProperty(globalThis, '__DEV__', {value: false, configurable: true});
-  await renderMenu(<ProfileSettingsScreen />);
-  press('My Settings');
-  expect(labels()).toContain('नई शिफ्ट बनाएं (Create Shift)');
-  expect(labels()).not.toContain('Location Debug');
+  await renderMenu(<Screen />);
+  const menu = labels();
+  expect(menu.slice(menu.indexOf('About') + 1, menu.indexOf('My Account'))).toEqual([
+    'About Momkidcare', 'Privacy Policy', 'Terms and Condition',
+  ]);
 });
 
 test('options that are not built are disabled; logout still signs out', async () => {

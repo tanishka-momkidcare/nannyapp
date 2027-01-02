@@ -74,7 +74,7 @@ Home → Location feature → Permission → Job area if needed to apply
 | AppStack         | `isLoggedIn`                       | SignUp if pending, otherwise MainTabs and details |
 
 - Login and signup share the same mobile, Terms and OTP screens.
-- Login and Profile show the app Terms of Use. The separate Service Provider Agreement is under Profile → My Settings. About and Privacy Policy are available from Profile.
+- Login and Profile show the app Terms of Use. About and Privacy Policy are available from Profile.
 - **Deploy the [vendor onboarding contract](docs/VENDOR_ONBOARDING_API.md) first.** Successful OTP verification registers unknown numbers immediately and returns `data.isNewUser` and `data.onboardingProgress`. Failed or incomplete responses never start signup.
 - Next saves each completed step to `PUT /api/v1/vendor/onboarding/progress`. Reopening reads the same path with GET; reinstalling and verifying the same number restores the same server draft. After `PUT /api/v1/vendor/onboarding` confirms completion, the app saves the selected job location before opening Home.
 - **Sign Out** → returns to SignIn
@@ -149,8 +149,9 @@ Open the profile menu from the **Home hamburger** or the **प्रोफाइ
 screens are built. **बैंक खाता** (or the payment card on Home) opens the bank screen; **+ बैंक खाता जोड़ें** shows the form. A photo or PDF
 (up to 5MB) can be chosen as proof, but it stays on the device and Save stays
 disabled until the backend provides a bank API. The file picker is a native module, so rebuild the
-app (`npm run android`) after pulling it. Expand **My Settings**
-for Job Location, Create Shift and, in development builds, Location Debug.
+app (`npm run android`) after pulling it. **Profile → My Settings** appears only in
+development builds and includes Job Location, the Service Provider Agreement,
+Create Shift and Location Debug.
 Other unbuilt options are disabled. Use **My Account → लॉग आउट** to
 sign out.
 

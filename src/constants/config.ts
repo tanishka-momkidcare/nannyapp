@@ -3,7 +3,7 @@ import Config from 'react-native-config';
 // ─── API Config ──────────────────────────────────────────────────────────────
 
 export const config1 = {
-  API_HOST: 'http://192.168.1.17:3000',
+  API_HOST: 'http://192.168.1.7:3000',
 };
 
 export const config2 = {

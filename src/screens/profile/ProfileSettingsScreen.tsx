@@ -279,15 +279,19 @@ export function ProfileMenu({withTabBar}: MenuProps) {
     setSettingsOpen(open => !open);
   }
 
-  const settings: MenuItem[] = [
-    {label: 'Job Location', Icon: LocationIcon, detail: vendorLocation, onPress: () => navigation.navigate('EditLocation')},
-    {label: 'KYC / डॉक्यूमेंट्स', Icon: DocumentIcon},
-    {label: 'सेवा प्रदाता अनुबंध', Icon: DocumentIcon, onPress: () => navigation.navigate('Agreement')},
-    {label: 'नोटिफिकेशन सेटिंग्स', Icon: BellIcon},
-    {label: 'नई शिफ्ट बनाएं (Create Shift)', Icon: PlusCircleIcon, onPress: () => navigation.navigate('CreateShift')},
-  ];
+  const settings: MenuItem[] = [];
   if (__DEV__) {
-    settings.push({label: 'Location Debug', Icon: LocationIcon, onPress: () => navigation.navigate('LocationDebug')});
+    settings.push({label: 'My Settings', Icon: SettingsIcon, size: 21, expanded: settingsOpen, onPress: toggleSettings});
+    if (settingsOpen) {
+      settings.push(
+        {label: 'Job Location', Icon: LocationIcon, detail: vendorLocation, onPress: () => navigation.navigate('EditLocation')},
+        {label: 'KYC / डॉक्यूमेंट्स', Icon: DocumentIcon},
+        {label: 'सेवा प्रदाता अनुबंध', Icon: DocumentIcon, onPress: () => navigation.navigate('Agreement')},
+        {label: 'नोटिफिकेशन सेटिंग्स', Icon: BellIcon},
+        {label: 'नई शिफ्ट बनाएं (Create Shift)', Icon: PlusCircleIcon, onPress: () => navigation.navigate('CreateShift')},
+        {label: 'Location Debug', Icon: LocationIcon, onPress: () => navigation.navigate('LocationDebug')},
+      );
+    }
   }
 
   return (
@@ -307,8 +311,7 @@ export function ProfileMenu({withTabBar}: MenuProps) {
         ]} />
         <SupportAndReferral onRefer={() => navigation.navigate('ReferEarn')} />
         <MenuSection title="About" variant="about" items={[
-          {label: 'My Settings', Icon: SettingsIcon, size: 21, expanded: settingsOpen, onPress: toggleSettings},
-          ...(settingsOpen ? settings : []),
+          ...settings,
           {label: 'About Momkidcare', Icon: InfoIcon, onPress: () => navigation.navigate('About')},
           {label: 'Privacy Policy', Icon: LockIcon, size: 22, onPress: () => navigation.navigate('Privacy')},
           {label: 'Terms and Condition', Icon: DocumentIcon, size: 20, onPress: () => navigation.navigate('Terms')},

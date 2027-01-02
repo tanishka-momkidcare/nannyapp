@@ -1,6 +1,9 @@
-import React, {useState} from 'react';
-import {Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import React, {useEffect, useRef, useState} from 'react';
+import {
+  ActivityIndicator, Animated, BackHandler, Easing, Image, Platform, ScrollView,
+  StyleSheet, Text, TouchableOpacity, View,
+} from 'react-native';
+import {useNavigation} from '@react-navigation/native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {WebView} from 'react-native-webview';
 import hero from '../../assets/aboutHero.webp';
@@ -20,6 +23,7 @@ import {BorderRadius, FontSizes, Layout, Spacing, Typography, scaleFont, scaleLi
 import {CHANNEL, SOCIAL} from '../../content/about';
 import page from '../../content/aboutPage.json';
 import {useTheme} from '../../context';
+import {useReducedMotion} from '../../hooks/useReducedMotion';
 import {InfoScreen, useMuted} from './blocks';
 import {Banner, Heading, Help, openLink, s, Tiles, usePanelColors} from './InfoPanels';
 
@@ -29,8 +33,10 @@ const portraits = [rajni, meena, geeta, aarti];
 const affiliations = [startup, dwssc];
 const storyWidth = scaleFont(272);
 const videoWidth = scaleFont(196);
+const videoFooterHeight = Math.max(68, scaleFont(76));
 const gap = Layout.itemGap;
 type Video = typeof page.videos[number];
+const poster = (video: Video) => `https://img.youtube.com/vi/${video.id}/hqdefault.jpg`;
 
 function Stories() {
   const [active, setActive] = useState(0);
@@ -75,78 +81,177 @@ function Stories() {
   );
 }
 
-function YouTubeLink({video}: {video?: Video}) {
+function YouTubeLink() {
   const {colors} = useTheme();
   return (
-    <TouchableOpacity accessibilityRole="link" style={styles.channel}
-      onPress={() => openLink(video ? `https://www.youtube.com/watch?v=${video.id}` : CHANNEL)}>
+    <TouchableOpacity accessibilityRole="link" style={styles.channel} onPress={() => openLink(CHANNEL)}>
       <Ionicons name="logo-youtube" size={scaleFont(20)} color="#E62117" />
       <Text style={[styles.link, s.flex, {color: colors.textBlue}]}>
-        {video ? 'यह वीडियो YouTube पर खोलें' : 'YouTube पर और वीडियो'}
+        YouTube पर और वीडियो
       </Text>
       <Glyph name="next" size={14} color={colors.iconBlue} />
     </TouchableOpacity>
   );
 }
 
-function VideoSheet({video, close}: {video: Video; close: () => void}) {
+function InlineVideo({video, startX, rowHeight, width, close, reduceMotion, progress}: {
+  video: Video; startX: number; rowHeight: number; width: number; close: () => void;
+  reduceMotion: boolean; progress: Animated.Value;
+}) {
   const {colors} = useTheme();
-  const {bottom, top} = useSafeAreaInsets();
-  const [failed, setFailed] = useState(false);
+  const playerWidth = width - 2 * Spacing.sm;
+  const playerHeight = Math.max(200, playerWidth * 9 / 16);
+  const thumbHeight = videoWidth * 9 / 16;
+  const rowProgress = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+  const posterOpacity = useRef(new Animated.Value(1)).current;
+  const [closing, setClosing] = useState(false);
+  const [status, setStatus] = useState<'opening' | 'loading' | 'ready' | 'failed'>('opening');
+  const dismiss = () => setClosing(true);
+  const from = (start: number, end = 0) => progress.interpolate({inputRange: [0, 1], outputRange: [start, end]});
   const uri = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&playsinline=1&modestbranding=1`;
+
+  useEffect(() => {
+    const finish = () => {
+      if (closing) close();
+      else setStatus(current => current === 'opening' ? 'loading' : current);
+    };
+    const toValue = closing ? 0 : 1;
+    if (reduceMotion) {
+      progress.setValue(toValue);
+      rowProgress.setValue(toValue);
+      finish();
+      return;
+    }
+    const timing = {
+      toValue, duration: closing ? 240 : 300,
+      easing: closing ? Easing.bezier(0.4, 0, 0.2, 1) : Easing.bezier(0.25, 0.1, 0.25, 1),
+    };
+    // Keep the player at its final resolution. Only the space below it needs layout updates.
+    const animation = Animated.parallel([
+      Animated.timing(progress, {...timing, useNativeDriver: Platform.OS !== 'web'}),
+      Animated.timing(rowProgress, {...timing, useNativeDriver: false}),
+    ]);
+    animation.start(({finished}) => {
+      if (finished) finish();
+    });
+    return () => animation.stop();
+  }, [close, closing, progress, reduceMotion, rowProgress]);
+
+  useEffect(() => {
+    const toValue = closing || status === 'opening' || status === 'loading' ? 1 : 0;
+    if (reduceMotion || (!closing && toValue === 1)) {
+      posterOpacity.setValue(toValue);
+      return;
+    }
+    const fade = Animated.timing(posterOpacity, {
+      toValue, duration: closing ? 80 : 140, easing: Easing.out(Easing.quad),
+      useNativeDriver: Platform.OS !== 'web',
+    });
+    fade.start();
+    return () => fade.stop();
+  }, [closing, posterOpacity, reduceMotion, status]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setClosing(true);
+      return true;
+    });
+    return () => back.remove();
+  }, []);
+
   return (
-    <Modal transparent visible statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={close}>
-      <View style={[styles.overlay, {paddingTop: top}]}>
-        <Pressable accessibilityLabel="बंद करें" onPress={close} style={StyleSheet.absoluteFill} />
-        <ScrollView style={[styles.sheet, {backgroundColor: colors.background}]}
-          contentContainerStyle={{padding: Spacing.lg, paddingBottom: bottom + Spacing.md}}>
-          <View style={[styles.handle, {backgroundColor: colors.border}]} />
-          <View style={styles.person}>
-            <Text style={[s.flex, styles.link, {color: colors.textBlue}]}>Momkidcare Academy</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="बंद करें" onPress={close} style={styles.close}>
-              <Glyph name="close" size={20} color={colors.text} />
-            </TouchableOpacity>
+    <Animated.View style={[styles.videoCard, {
+      height: rowProgress.interpolate({inputRange: [0, 1], outputRange: [rowHeight, playerHeight + videoFooterHeight]}),
+    }]} onAccessibilityEscape={dismiss}>
+      <Animated.View style={[styles.player, {
+        height: playerHeight,
+        opacity: progress.interpolate({inputRange: [0, 0.16, 1], outputRange: [0, 1, 1]}),
+        transform: [
+          {translateX: from(startX + videoWidth / 2 - width / 2)},
+          {translateY: from((thumbHeight - playerHeight) / 2)},
+          {scaleX: from(videoWidth / playerWidth, 1)},
+          {scaleY: from(thumbHeight / playerHeight, 1)},
+        ],
+      }]}>
+        {status === 'failed' && <Text accessibilityRole="alert" style={styles.failure}>यह वीडियो यहाँ नहीं चल पा रहा। YouTube पर देखें</Text>}
+        {(status === 'loading' || status === 'ready') && (Platform.OS === 'web' ? React.createElement('iframe', {
+          src: uri, title: video.title, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+          style: {height: '100%', width: '100%', border: 0},
+          onLoad: () => setStatus('ready'), onError: () => setStatus('failed'),
+        }) : (
+          <WebView source={{uri, headers: {Referer: 'https://com.nannyapp/'}}}
+            allowsFullscreenVideo allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false}
+            onLoad={() => setStatus('ready')} onError={() => setStatus('failed')} onHttpError={() => setStatus('failed')} />
+        ))}
+        <Animated.View pointerEvents="none" style={[styles.loading, {opacity: posterOpacity}]}>
+          <Image source={{uri: poster(video)}} fadeDuration={0} accessible={false} style={StyleSheet.absoluteFill} />
+          {!closing && status === 'loading' && <ActivityIndicator color="#FFFFFF" size="large" />}
+        </Animated.View>
+      </Animated.View>
+      <Animated.View style={[styles.videoFooter, {
+        opacity: progress.interpolate({inputRange: [0, 0.55, 1], outputRange: [0, 0, 1]}),
+        transform: [{translateY: from(thumbHeight - playerHeight)}],
+      }]}>
+        <TouchableOpacity accessibilityRole="link" style={s.flex}
+          onPress={() => openLink(`https://www.youtube.com/watch?v=${video.id}`)}>
+          <Text numberOfLines={2} style={[Typography.notoHeading5, {color: colors.text}]}>{video.title}</Text>
+          <View style={styles.watchLink}>
+            <Ionicons name="logo-youtube" size={16} color="#E62117" />
+            <Text style={[Typography.notoSubheading5, {color: colors.textBlue}]}>YouTube पर खोलें</Text>
+            <Glyph name="next" size={12} color={colors.iconBlue} />
           </View>
-          <Text style={[Typography.notoHeading4, {color: colors.text}]}>{video.title}</Text>
-          <View style={styles.player}>
-            {failed ? <Text accessibilityRole="alert" style={styles.failure}>यह वीडियो यहाँ नहीं चल पा रहा। YouTube पर देखें</Text>
-              : Platform.OS === 'web' ? React.createElement('iframe', {
-                src: uri, title: video.title, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
-                style: {height: '100%', width: '100%', border: 0},
-              }) : (
-                <WebView source={{uri, headers: {Referer: 'https://com.nannyapp/'}}}
-                  allowsFullscreenVideo allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false}
-                  onError={() => setFailed(true)} onHttpError={() => setFailed(true)} />
-              )}
-          </View>
-          <YouTubeLink video={video} />
-        </ScrollView>
-      </View>
-    </Modal>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="वीडियो बंद करें" onPress={dismiss}
+          style={[styles.close, {backgroundColor: colors.inputBackground}]}>
+          <Glyph name="close" size={20} color={colors.text} />
+        </TouchableOpacity>
+      </Animated.View>
+    </Animated.View>
   );
 }
 
 function Videos() {
   const {colors} = useTheme();
-  const [playing, setPlaying] = useState<Video | null>(null);
+  const navigation = useNavigation();
+  const reduceMotion = useReducedMotion();
+  const scrollX = useRef(0);
+  const progress = useRef(new Animated.Value(0)).current;
+  const [size, setSize] = useState({width: 0, height: 0});
+  const [playing, setPlaying] = useState<{video: Video; startX: number} | null>(null);
+  const close = React.useCallback(() => {
+    progress.setValue(0);
+    setPlaying(null);
+  }, [progress]);
+  useEffect(() => navigation.addListener('blur', close), [navigation, close]);
+
   return (
     <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={videoWidth + gap}
-        decelerationRate="fast" style={styles.rail} contentContainerStyle={styles.items}>
-        {page.videos.map(video => (
-          <TouchableOpacity key={video.id} accessibilityRole="button" accessibilityLabel={video.title}
-            onPress={() => setPlaying(video)} style={styles.video}>
-            <View style={[styles.thumbnail, {backgroundColor: colors.inputBackground}]}>
-              <Image source={{uri: `https://img.youtube.com/vi/${video.id}/hqdefault.jpg`}}
-                accessible={false} style={StyleSheet.absoluteFill} />
-              <View style={styles.play}><Ionicons name="play" size={scaleFont(18)} color="#E62117" /></View>
-            </View>
-            <Text numberOfLines={2} style={[Typography.notoHeading6, {color: colors.text}]}>{video.title}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      <View style={[styles.rail, styles.videoRow]}>
+        <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={videoWidth + gap}
+          decelerationRate="fast" contentContainerStyle={styles.items}
+          onLayout={({nativeEvent: {layout}}) => setSize({width: layout.width, height: layout.height})}
+          onScroll={event => { scrollX.current = event.nativeEvent.contentOffset.x; }} scrollEventThrottle={16}
+          style={playing && [styles.parkedRail, {opacity: progress.interpolate({inputRange: [0, 0.6, 1], outputRange: [1, 0, 0]})}]}
+          pointerEvents={playing ? 'none' : 'auto'}
+          accessibilityElementsHidden={!!playing} importantForAccessibility={playing ? 'no-hide-descendants' : 'auto'}>
+          {page.videos.map((video, index) => (
+            <TouchableOpacity key={video.id} accessibilityRole="button" accessibilityLabel={video.title}
+              disabled={!size.width || !size.height || !!playing}
+              onPress={() => setPlaying({video, startX: Spacing.lg + index * (videoWidth + gap) - scrollX.current})}
+              style={styles.video}>
+              <View style={[styles.thumbnail, {backgroundColor: colors.inputBackground}]}>
+                <Image source={{uri: poster(video)}} accessible={false} style={StyleSheet.absoluteFill} />
+                <View style={styles.play}><Ionicons name="play" size={scaleFont(18)} color="#E62117" /></View>
+              </View>
+              <Text numberOfLines={2} style={[Typography.notoHeading6, {color: colors.text}]}>{video.title}</Text>
+            </TouchableOpacity>
+          ))}
+        </Animated.ScrollView>
+        {playing && <InlineVideo video={playing.video} startX={playing.startX} width={size.width}
+          rowHeight={size.height} close={close} reduceMotion={reduceMotion} progress={progress} />}
+      </View>
       <YouTubeLink />
-      {playing && <VideoSheet video={playing} close={() => setPlaying(null)} />}
     </>
   );
 }
@@ -219,11 +324,14 @@ const styles = StyleSheet.create({
   play: {width: scaleFont(40), height: scaleFont(40), borderRadius: BorderRadius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFFEB'},
   channel: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 44},
   link: {...Typography.notoSubheading5, fontSize: FontSizes.sm2},
-  overlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.54)', justifyContent: 'flex-end'},
-  sheet: {flexGrow: 0, borderTopLeftRadius: 24, borderTopRightRadius: 24},
-  handle: {width: 44, height: 5, borderRadius: 3, alignSelf: 'center'},
-  close: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
-  player: {aspectRatio: 16 / 9, marginTop: gap, borderRadius: BorderRadius.container, overflow: 'hidden', backgroundColor: '#000000', justifyContent: 'center'},
+  videoRow: {overflow: 'hidden'},
+  parkedRail: {position: 'absolute', top: 0, left: 0, right: 0},
+  videoCard: {marginHorizontal: Spacing.sm},
+  close: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22},
+  player: {width: '100%', flexShrink: 0, borderRadius: BorderRadius.lg, overflow: 'hidden', backgroundColor: '#000000', justifyContent: 'center'},
+  loading: {...StyleSheet.absoluteFillObject, backgroundColor: '#0F182B', alignItems: 'center', justifyContent: 'center'},
+  videoFooter: {flexDirection: 'row', alignItems: 'center', minHeight: videoFooterHeight, gap: Layout.itemGap, paddingHorizontal: Spacing.lg - Spacing.sm},
+  watchLink: {flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginTop: Spacing.xs},
   failure: {...Typography.body, textAlign: 'center', color: '#FFFFFF', padding: Spacing.md},
   trust: {flexDirection: 'row', gap: Layout.itemGap},
   partner: {flex: 1, alignItems: 'center', gap: Spacing.sm},
